@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "level_001",
+  "name": "The Garden",
+  "difficulty": "beginner",
+  "background": null,
+  "targets": [
+	{
+	  "id": "apple_01",
+	  "name": "Apple",
+	  "position": {
+		"x": 0.2,
+		"y": 0.3
+	  },
+	  "color": "#D97065",
+	  "hitbox": {
+		"type": "circle",
+		"radius": 60
+	  }
+	},
+	{
+	  "id": "orange_01",
+	  "name": "Orange",
+	  "position": {
+		"x": 0.5,
+		"y": 0.5
+	  },
+	  "color": "#E9A64B",
+	  "hitbox": {
+		"type": "circle",
+		"radius": 50
+	  }
+	},
+	{
+	  "id": "ball_01",
+	  "name": "Ball",
+	  "position": {
+		"x": 0.8,
+		"y": 0.7
+	  },
+	  "color": "#729BC2",
+	  "hitbox": {
+		"type": "circle",
+		"radius": 70
+	  }
+	}
+  ]
+}

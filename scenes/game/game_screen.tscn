@@ -1,0 +1,51 @@
+[gd_scene format=3 uid="uid://bj34pcw02c7j8"]
+
+[ext_resource type="Script" uid="uid://dkr5tmcq86ku7" path="res://scripts/game/game_screen.gd" id="1_rs55t"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
+bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
+
+[node name="GameScreen" type="Control" unique_id=1665528707]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_rs55t")
+
+[node name="Background" type="ColorRect" parent="." unique_id=752604480]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.9607843, 0.94509804, 0.9098039, 1)
+
+[node name="MainLayout" type="VBoxContainer" parent="." unique_id=799505189]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="TopBar" type="HBoxContainer" parent="MainLayout" unique_id=416235732]
+custom_minimum_size = Vector2(0, 80)
+layout_mode = 2
+
+[node name="PlayArea" type="Control" parent="MainLayout" unique_id=443659874]
+clip_contents = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="TargetTray" type="PanelContainer" parent="MainLayout" unique_id=747959932]
+custom_minimum_size = Vector2(0, 200)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_85rde")

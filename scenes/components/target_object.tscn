@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://dcfw6ups81tyn"]
+
+[ext_resource type="Script" uid="uid://l4rwp4v8hw5x" path="res://scripts/game/target_object.gd" id="1_6thf7"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_v8prn"]
+radius = 60.0
+
+[node name="TargetObject" type="Area2D" unique_id=1438474878]
+script = ExtResource("1_6thf7")
+
+[node name="Sprite" type="Sprite2D" parent="." unique_id=1578285046]
+
+[node name="Hitbox" type="CollisionShape2D" parent="." unique_id=845137662]
+shape = SubResource("CircleShape2D_v8prn")
