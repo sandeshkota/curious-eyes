@@ -1,6 +1,9 @@
 [gd_scene format=3 uid="uid://bj34pcw02c7j8"]
 
 [ext_resource type="Script" uid="uid://dkr5tmcq86ku7" path="res://scripts/game/game_screen.gd" id="1_rs55t"]
+[ext_resource type="Script" uid="uid://b3527fx4dnfm6" path="res://scripts/ui/target_tray.gd" id="2_h5hde"]
+[ext_resource type="Script" uid="uid://du0ewbbsadk6b" path="res://scripts/ui/top_bar.gd" id="2_u3wq2"]
+[ext_resource type="PackedScene" uid="uid://bowchp7e6x464" path="res://scenes/components/level_complete_overlay.tscn" id="4_xbn6y"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
@@ -35,9 +38,45 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 0
 
-[node name="TopBar" type="HBoxContainer" parent="MainLayout" unique_id=416235732]
+[node name="TopBarMargin" type="MarginContainer" parent="MainLayout" unique_id=2062321478]
 custom_minimum_size = Vector2(0, 80)
 layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 8
+
+[node name="TopBar" type="HBoxContainer" parent="MainLayout/TopBarMargin" unique_id=416235732]
+layout_mode = 2
+script = ExtResource("2_u3wq2")
+
+[node name="LevelInfo" type="VBoxContainer" parent="MainLayout/TopBarMargin/TopBar" unique_id=1571704505]
+layout_mode = 2
+
+[node name="LevelTitle" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=125000100]
+layout_mode = 2
+text = "The Garden"
+
+[node name="LevelNumber" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=1343138321]
+layout_mode = 2
+text = "Level 1"
+
+[node name="Spacer" type="Control" parent="MainLayout/TopBarMargin/TopBar" unique_id=928837689]
+layout_mode = 2
+
+[node name="ProgressInfo" type="VBoxContainer" parent="MainLayout/TopBarMargin/TopBar" unique_id=466070890]
+layout_mode = 2
+
+[node name="ProgressLabel" type="Label" parent="MainLayout/TopBarMargin/TopBar/ProgressInfo" unique_id=1534844390]
+layout_mode = 2
+text = "Objects found: 0/4"
+
+[node name="ProgressBar" type="ProgressBar" parent="MainLayout/TopBarMargin/TopBar/ProgressInfo" unique_id=921799476]
+layout_mode = 2
+max_value = 4.0
+step = 1.0
+show_percentage = false
 
 [node name="PlayArea" type="Control" parent="MainLayout" unique_id=443659874]
 clip_contents = true
@@ -45,7 +84,34 @@ layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
+[node name="SceneContent" type="Node2D" parent="MainLayout/PlayArea" unique_id=460985821]
+
+[node name="BackgroundLayer" type="Sprite2D" parent="MainLayout/PlayArea/SceneContent" unique_id=727504001]
+centered = false
+
+[node name="TargetLayer" type="Node2D" parent="MainLayout/PlayArea/SceneContent" unique_id=837593582]
+
 [node name="TargetTray" type="PanelContainer" parent="MainLayout" unique_id=747959932]
 custom_minimum_size = Vector2(0, 200)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_85rde")
+script = ExtResource("2_h5hde")
+
+[node name="TrayScroll" type="ScrollContainer" parent="MainLayout/TargetTray" unique_id=102371526]
+layout_mode = 2
+size_flags_horizontal = 17
+size_flags_vertical = 17
+vertical_scroll_mode = 0
+
+[node name="TrayItems" type="HBoxContainer" parent="MainLayout/TargetTray/TrayScroll" unique_id=1765620239]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="LevelCompleteOverlay" parent="." unique_id=1528265149 instance=ExtResource("4_xbn6y")]
+layout_mode = 0
+offset_top = 1080.0
+offset_right = 1920.0
+offset_bottom = 1080.0

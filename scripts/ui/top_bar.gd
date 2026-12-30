@@ -1,0 +1,120 @@
+
+extends HBoxContainer
+
+@onready var level_info: VBoxContainer = $LevelInfo
+@onready var level_title: Label = $LevelInfo/LevelTitle
+@onready var level_number: Label = $LevelInfo/LevelNumber
+
+@onready var spacer: Control = $Spacer
+
+@onready var progress_info: VBoxContainer = $ProgressInfo
+@onready var progress_label: Label = $ProgressInfo/ProgressLabel
+@onready var progress_bar: ProgressBar = $ProgressInfo/ProgressBar
+
+var total_targets: int = 0
+
+
+func _ready() -> void:
+	_configure_layout()
+	_configure_styles()
+
+
+func _configure_layout() -> void:
+	custom_minimum_size.y = 0
+
+	add_theme_constant_override("separation", 24)
+
+	level_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	level_info.add_theme_constant_override("separation", 2)
+
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	progress_info.custom_minimum_size.x = 360
+	progress_info.alignment = BoxContainer.ALIGNMENT_CENTER
+	progress_info.add_theme_constant_override("separation", 6)
+
+	progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+
+	progress_bar.custom_minimum_size.y = 14
+	progress_bar.show_percentage = false
+	progress_bar.min_value = 0
+	progress_bar.step = 1
+
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _configure_styles() -> void:
+	level_title.add_theme_font_size_override(
+		"font_size", 30
+	)
+
+	level_title.add_theme_color_override(
+		"font_color", Color("#51483C")
+	)
+
+	level_number.add_theme_font_size_override(
+		"font_size", 18
+	)
+
+	level_number.add_theme_color_override(
+		"font_color", Color("#817568")
+	)
+
+	progress_label.add_theme_font_size_override(
+		"font_size", 22
+	)
+
+	progress_label.add_theme_color_override(
+		"font_color", Color("#51483C")
+	)
+
+	var background_style := StyleBoxFlat.new()
+	background_style.bg_color = Color("#DED6C6")
+	background_style.set_corner_radius_all(7)
+
+	var fill_style := StyleBoxFlat.new()
+	fill_style.bg_color = Color("#72965D")
+	fill_style.set_corner_radius_all(7)
+
+	progress_bar.add_theme_stylebox_override(
+		"background", background_style
+	)
+
+	progress_bar.add_theme_stylebox_override(
+		"fill", fill_style
+	)
+
+
+func configure(
+	title_text: String,
+	number: int,
+	target_count: int
+) -> void:
+	level_title.text = title_text
+	level_number.text = "Level %d" % number
+
+	total_targets = maxi(target_count, 0)
+
+	progress_bar.max_value = maxi(total_targets, 1)
+
+	update_progress(0)
+
+
+func update_progress(found_count: int) -> void:
+	var safe_count := clampi(
+		found_count, 0, total_targets
+	)
+
+	progress_label.text = "Objects found: %d/%d" % [
+		safe_count,
+		total_targets
+	]
+
+	progress_bar.value = safe_count

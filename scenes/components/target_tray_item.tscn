@@ -1,0 +1,62 @@
+[gd_scene format=3 uid="uid://dxm258q1v4fun"]
+
+[ext_resource type="Script" uid="uid://00g86bw2t6xh" path="res://scripts/ui/target_tray_item.gd" id="1_qtyaq"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_w3fmf"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.98039216, 0.9647059, 0.92941177, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.84705883, 0.8039216, 0.7254902, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="TargetTrayItem" type="PanelContainer" unique_id=1906833787]
+custom_minimum_size = Vector2(140, 150)
+offset_right = 40.0
+offset_bottom = 40.0
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_w3fmf")
+script = ExtResource("1_qtyaq")
+
+[node name="Content" type="VBoxContainer" parent="." unique_id=1188304280]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+alignment = 1
+
+[node name="IconContainer" type="Control" parent="Content" unique_id=579491609]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ObjectIcon" type="TextureRect" parent="Content/IconContainer" unique_id=123410600]
+layout_mode = 0
+offset_top = 4.0
+offset_right = 124.0
+offset_bottom = 104.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FoundIndicator" type="TextureRect" parent="Content/IconContainer" unique_id=976454086]
+modulate = Color(1, 1, 1, 0)
+layout_mode = 0
+offset_top = 108.0
+offset_right = 124.0
+offset_bottom = 185.0
+
+[node name="ObjectName" type="Label" parent="Content" unique_id=669782546]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.31764707, 0.28235295, 0.23529412, 1)
+theme_override_font_sizes/font_size = 22
+text = "Object"
+horizontal_alignment = 1

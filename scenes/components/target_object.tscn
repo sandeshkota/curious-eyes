@@ -12,3 +12,7 @@ script = ExtResource("1_6thf7")
 
 [node name="Hitbox" type="CollisionShape2D" parent="." unique_id=845137662]
 shape = SubResource("CircleShape2D_v8prn")
+
+[node name="PolygonHitbox" type="CollisionPolygon2D" parent="." unique_id=1544146815]
+polygon = PackedVector2Array(-50, -50, 50, -50, 0, 50)
+disabled = true

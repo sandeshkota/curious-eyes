@@ -1,0 +1,212 @@
+
+extends Control
+
+signal replay_requested
+signal next_level_requested
+
+@onready var dim_background: ColorRect = $DimBackground
+@onready var center_container: CenterContainer = $CenterContainer
+@onready var completion_panel: PanelContainer = $CenterContainer/CompletionPanel
+@onready var content: VBoxContainer = $CenterContainer/CompletionPanel/Content
+
+@onready var stars: TextureRect = $CenterContainer/CompletionPanel/Content/Stars
+@onready var title_label: Label = $CenterContainer/CompletionPanel/Content/Title
+@onready var message_label: Label = $CenterContainer/CompletionPanel/Content/Message
+@onready var status_label: Label = $CenterContainer/CompletionPanel/Content/Status
+@onready var button_spacer: Control = $CenterContainer/CompletionPanel/Content/ButtonSpacer
+
+@onready var next_level_button: Button = $CenterContainer/CompletionPanel/Content/NextLevelButton
+@onready var replay_button: Button = $CenterContainer/CompletionPanel/Content/ReplayButton
+
+
+func _ready() -> void:
+	_configure_layout()
+	_configure_styles()
+
+	replay_button.pressed.connect(_on_replay_pressed)
+	next_level_button.pressed.connect(_on_next_level_pressed)
+
+	hide()
+
+
+func _configure_layout() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	z_index = 100
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	dim_background.set_anchors_and_offsets_preset(
+		Control.PRESET_FULL_RECT
+	)
+
+	dim_background.color = Color(0.0, 0.0, 0.0, 0.45)
+	dim_background.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	center_container.set_anchors_and_offsets_preset(
+		Control.PRESET_FULL_RECT
+	)
+
+	center_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	completion_panel.custom_minimum_size = Vector2(560, 0)
+	completion_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+
+	content.add_theme_constant_override("separation", 16)
+
+	button_spacer.custom_minimum_size.y = 12
+
+	for label in [title_label, message_label, status_label]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	next_level_button.custom_minimum_size.y = 68
+	replay_button.custom_minimum_size.y = 68
+
+	next_level_button.focus_mode = Control.FOCUS_NONE
+	replay_button.focus_mode = Control.FOCUS_NONE
+
+
+func _configure_styles() -> void:
+	var panel_style := StyleBoxFlat.new()
+
+	panel_style.bg_color = Color("#FAF6ED")
+	panel_style.set_corner_radius_all(28)
+
+	panel_style.content_margin_left = 40
+	panel_style.content_margin_right = 40
+	panel_style.content_margin_top = 32
+	panel_style.content_margin_bottom = 32
+
+	panel_style.shadow_color = Color(0.0, 0.0, 0.0, 0.18)
+	panel_style.shadow_size = 12
+	panel_style.shadow_offset = Vector2(0, 6)
+
+	completion_panel.add_theme_stylebox_override(
+		"panel", panel_style
+	)
+
+	stars.texture = preload(
+		"res://assets/ui/icons/completion_stars.svg"
+	)
+	stars.custom_minimum_size = Vector2(240, 80)
+	stars.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stars.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	stars.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_style_label(title_label, 46, Color("#51483C"))
+	_style_label(message_label, 28, Color("#817568"))
+	_style_label(status_label, 24, Color("#43804B"))
+
+	_style_button(
+		next_level_button,
+		Color("#72965D"),
+		Color.WHITE
+	)
+
+	_style_button(
+		replay_button,
+		Color("#E5DCCB"),
+		Color("#51483C")
+	)
+
+
+func _style_label(
+	label: Label,
+	font_size: int,
+	font_color: Color
+) -> void:
+	label.add_theme_font_size_override(
+		"font_size", font_size
+	)
+
+	label.add_theme_color_override(
+		"font_color", font_color
+	)
+
+
+func _style_button(
+	button: Button,
+	background_color: Color,
+	font_color: Color
+) -> void:
+	button.add_theme_font_size_override("font_size", 28)
+
+	button.add_theme_color_override("font_color", font_color)
+	button.add_theme_color_override("font_hover_color", font_color)
+	button.add_theme_color_override("font_pressed_color", font_color)
+	button.add_theme_color_override(
+		"font_disabled_color", Color("#817568")
+	)
+
+	var normal_style := StyleBoxFlat.new()
+	normal_style.bg_color = background_color
+	normal_style.set_corner_radius_all(14)
+
+	var hover_style := normal_style.duplicate() as StyleBoxFlat
+	hover_style.bg_color = background_color.lightened(0.08)
+
+	var pressed_style := normal_style.duplicate() as StyleBoxFlat
+	pressed_style.bg_color = background_color.darkened(0.12)
+
+	var disabled_style := normal_style.duplicate() as StyleBoxFlat
+	disabled_style.bg_color = Color("#DED9CF")
+
+	button.add_theme_stylebox_override("normal", normal_style)
+	button.add_theme_stylebox_override("hover", hover_style)
+	button.add_theme_stylebox_override("pressed", pressed_style)
+	button.add_theme_stylebox_override("disabled", disabled_style)
+
+
+func show_completion(
+	target_count: int,
+	has_next_level: bool = false
+) -> void:
+	if visible:
+		return
+
+	message_label.text = "You found all %d objects!" % target_count
+
+	next_level_button.disabled = not has_next_level
+	replay_button.disabled = false
+
+	modulate.a = 0.0
+
+	show()
+
+	await get_tree().process_frame
+
+	completion_panel.pivot_offset = completion_panel.size / 2.0
+	completion_panel.scale = Vector2(0.94, 0.94)
+
+	var tween := create_tween()
+
+	tween.set_parallel(true)
+
+	tween.tween_property(
+		self, "modulate:a", 1.0, 0.25
+	)
+
+	tween.tween_property(
+		completion_panel,
+		"scale",
+		Vector2.ONE,
+		0.30
+	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+func _on_replay_pressed() -> void:
+	replay_button.disabled = true
+	next_level_button.disabled = true
+
+	replay_requested.emit()
+
+
+func _on_next_level_pressed() -> void:
+	if next_level_button.disabled:
+		return
+
+	replay_button.disabled = true
+	next_level_button.disabled = true
+
+	next_level_requested.emit()

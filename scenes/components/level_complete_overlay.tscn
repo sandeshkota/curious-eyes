@@ -1,0 +1,52 @@
+[gd_scene format=3 uid="uid://bowchp7e6x464"]
+
+[ext_resource type="Script" uid="uid://bxqljgmfy02ke" path="res://scripts/ui/level_complete_overlay.gd" id="1_cpgq5"]
+
+[node name="LevelCompleteOverlay" type="Control" unique_id=1528265149]
+layout_mode = 3
+anchors_preset = 0
+offset_right = 40.0
+offset_bottom = 40.0
+script = ExtResource("1_cpgq5")
+
+[node name="DimBackground" type="ColorRect" parent="." unique_id=2012035159]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=1321698616]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="CompletionPanel" type="PanelContainer" parent="CenterContainer" unique_id=901999340]
+layout_mode = 2
+
+[node name="Content" type="VBoxContainer" parent="CenterContainer/CompletionPanel" unique_id=1747802510]
+layout_mode = 2
+
+[node name="Stars" type="TextureRect" parent="CenterContainer/CompletionPanel/Content" unique_id=579360666]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="CenterContainer/CompletionPanel/Content" unique_id=432671815]
+layout_mode = 2
+text = "Well done!"
+
+[node name="Message" type="Label" parent="CenterContainer/CompletionPanel/Content" unique_id=1852115218]
+layout_mode = 2
+text = "You found all 4 objects!"
+
+[node name="Status" type="Label" parent="CenterContainer/CompletionPanel/Content" unique_id=421964052]
+layout_mode = 2
+text = "Level completed"
+
+[node name="ButtonSpacer" type="Control" parent="CenterContainer/CompletionPanel/Content" unique_id=164460875]
+layout_mode = 2
+
+[node name="NextLevelButton" type="Button" parent="CenterContainer/CompletionPanel/Content" unique_id=447939833]
+layout_mode = 2
+text = "	Next Level"
+
+[node name="ReplayButton" type="Button" parent="CenterContainer/CompletionPanel/Content" unique_id=901979787]
+layout_mode = 2
+text = "Play Again"
