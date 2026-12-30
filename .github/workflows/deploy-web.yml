@@ -1,0 +1,101 @@
+
+name: Deploy Curious Eyes to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+env:
+  GODOT_VERSION: "4.8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install Godot
+        run: |
+          BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+
+          curl -fL "$BASE_URL/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip" -o godot.zip
+
+          unzip -q godot.zip -d /tmp/godot
+
+          sudo install -m 755 \
+            "/tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64" \
+            /usr/local/bin/godot
+
+          godot --version
+
+      - name: Install Web export templates
+        run: |
+          BASE_URL="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+
+          curl -fL "$BASE_URL/Godot_v${GODOT_VERSION}-stable_export_templates.tpz" -o templates.tpz
+
+          unzip -q templates.tpz -d /tmp/godot-templates
+
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable"
+
+          mkdir -p "$TEMPLATE_DIR"
+
+          cp /tmp/godot-templates/templates/web_*.zip "$TEMPLATE_DIR/"
+          cp /tmp/godot-templates/templates/version.txt "$TEMPLATE_DIR/"
+
+      - name: Import project resources
+        run: |
+          godot --headless --path . --editor --import
+
+      - name: Export Web release
+        run: |
+          mkdir -p build/web
+
+          godot --headless --path . \
+            --export-release "Web" build/web/index.html
+
+      - name: Verify exported files
+        run: |
+          test -s build/web/index.html
+          test -s build/web/index.wasm
+          test -s build/web/index.pck
+          test -s build/web/index.js
+
+          touch build/web/.nojekyll
+
+          ls -lh build/web
+          du -sh build/web
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload game
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: build/web
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
