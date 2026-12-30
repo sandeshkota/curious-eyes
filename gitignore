@@ -27,6 +27,7 @@ export_credentials.cfg
 
 # macOS / Windows metadata
 .DS_Store
+**/.DS_Store
 .AppleDouble
 .LSOverride
 Thumbs.db
