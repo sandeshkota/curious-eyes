@@ -1,0 +1,209 @@
+
+{
+  "schema_version": 1,
+  "id": "level_portrait_test",
+  "level_number": 1,
+  "name": "Portrait Test",
+  "difficulty": "beginner",
+  "scene_size": {
+	"width": 1080,
+	"height": 1560
+  },
+  "background": null,
+  "targets": [
+	{
+	  "id": "apple_01",
+	  "name": "Apple",
+	  "position": {"x": 0.18, "y": 0.18},
+	  "color": "#D97065",
+	  "hitbox": {"type": "circle", "radius": 60}
+	},
+	{
+	  "id": "book_01",
+	  "name": "Book",
+	  "position": {"x": 0.75, "y": 0.30},
+	  "color": "#729BC2",
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 130,
+		"height": 100
+	  }
+	},
+	{
+	  "id": "egg_01",
+	  "name": "Egg",
+	  "position": {"x": 0.42, "y": 0.65},
+	  "color": "#90B880",
+	  "hitbox": {
+		"type": "ellipse",
+		"radius_x": 35,
+		"radius_y": 50
+	  }
+	},
+	{
+	  "id": "ball_01",
+	  "name": "Ball",
+	  "position": {"x": 0.70, "y": 0.86},
+	  "color": "#B39BCB",
+	  "hitbox": {"type": "circle", "radius": 65}
+	},
+	{
+	  "id": "block_01",
+	  "name": "Block",
+	  "position": {"x": 0.22, "y": 0.42},
+	  "color": "#E9A64B",
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 110,
+		"height": 110
+	  }
+	},
+	{
+	  "id": "leaf_01",
+	  "name": "Leaf",
+	  "position": {"x": 0.82, "y": 0.56},
+	  "color": "#72965D",
+	  "hitbox": {
+		"type": "ellipse",
+		"radius_x": 35,
+		"radius_y": 65
+	  }
+	},
+	{
+	  "id": "wheel_01",
+	  "name": "Wheel",
+	  "position": {"x": 0.15, "y": 0.85},
+	  "color": "#817568",
+	  "hitbox": {"type": "circle", "radius": 50}
+	},
+	{
+	  "id": "kite_01",
+	  "name": "Kite",
+	  "position": {"x": 0.55, "y": 0.10},
+	  "color": "#C99527",
+	  "hitbox": {
+		"type": "polygon",
+		"points": [
+		  {"x": 0, "y": -65},
+		  {"x": 45, "y": 0},
+		  {"x": 0, "y": 65},
+		  {"x": -45, "y": 0}
+		]
+	  }
+	},
+	{
+	  "id": "bucket_01",
+	  "name": "Bucket",
+	  "position": {"x": 0.48, "y": 0.45},
+	  "color": "#80A66B",
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 100,
+		"height": 110
+	  }
+	},
+	{
+	  "id": "tomato_01",
+	  "name": "Tomato",
+	  "position": {"x": 0.82, "y": 0.73},
+	  "color": "#C85D50",
+	  "hitbox": {"type": "circle", "radius": 45}
+	},
+	
+{
+  "id": "orange_01",
+  "name": "Orange",
+  "position": {"x": 0.40, "y": 0.23},
+  "color": "#E9A64B",
+  "hitbox": {"type": "circle", "radius": 45}
+},
+{
+  "id": "box_01",
+  "name": "Box",
+  "position": {"x": 0.15, "y": 0.60},
+  "color": "#98785B",
+  "hitbox": {
+	"type": "rectangle",
+	"width": 100,
+	"height": 90
+  }
+},
+{
+  "id": "stone_01",
+  "name": "Stone",
+  "position": {"x": 0.50, "y": 0.93},
+  "color": "#817568",
+  "hitbox": {
+	"type": "ellipse",
+	"radius_x": 50,
+	"radius_y": 30
+  }
+},
+{
+  "id": "coin_01",
+  "name": "Coin",
+  "position": {"x": 0.88, "y": 0.12},
+  "color": "#C99527",
+  "hitbox": {"type": "circle", "radius": 30}
+},
+{
+  "id": "pencil_01",
+  "name": "Pencil",
+  "position": {"x": 0.10, "y": 0.32},
+  "color": "#D9C05C",
+  "hitbox": {
+	"type": "rectangle",
+	"width": 30,
+	"height": 120
+  }
+},
+{
+  "id": "cup_01",
+  "name": "Cup",
+  "position": {"x": 0.68, "y": 0.49},
+  "color": "#729BC2",
+  "hitbox": {
+	"type": "rectangle",
+	"width": 80,
+	"height": 90
+  }
+},
+{
+  "id": "grape_01",
+  "name": "Grape",
+  "position": {"x": 0.30, "y": 0.78},
+  "color": "#B39BCB",
+  "hitbox": {"type": "circle", "radius": 25}
+},
+{
+  "id": "button_01",
+  "name": "Button",
+  "position": {"x": 0.60, "y": 0.68},
+  "color": "#D97065",
+  "hitbox": {"type": "circle", "radius": 20}
+},
+{
+  "id": "eraser_01",
+  "name": "Eraser",
+  "position": {"x": 0.88, "y": 0.90},
+  "color": "#D99CA5",
+  "hitbox": {
+	"type": "rectangle",
+	"width": 60,
+	"height": 35
+  }
+},
+{
+  "id": "seed_01",
+  "name": "Seed",
+  "position": {"x": 0.35, "y": 0.08},
+  "color": "#98785B",
+  "hitbox": {
+	"type": "ellipse",
+	"radius_x": 15,
+	"radius_y": 25
+  }
+}
+
+  ]
+}

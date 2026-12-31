@@ -42,13 +42,13 @@ mouse_filter = 2
 theme_override_constants/separation = 0
 
 [node name="TopBarMargin" type="MarginContainer" parent="MainLayout" unique_id=2062321478]
-custom_minimum_size = Vector2(0, 80)
+custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 8
+theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 8
+theme_override_constants/margin_bottom = 16
 
 [node name="TopBar" type="HBoxContainer" parent="MainLayout/TopBarMargin" unique_id=416235732]
 layout_mode = 2
@@ -59,10 +59,12 @@ layout_mode = 2
 
 [node name="LevelTitle" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=125000100]
 layout_mode = 2
+theme_override_font_sizes/font_size = 44
 text = "The Garden"
 
 [node name="LevelNumber" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=1343138321]
 layout_mode = 2
+theme_override_font_sizes/font_size = 28
 text = "Level 1"
 
 [node name="Spacer" type="Control" parent="MainLayout/TopBarMargin/TopBar" unique_id=928837689]
@@ -73,10 +75,12 @@ layout_mode = 2
 
 [node name="ProgressLabel" type="Label" parent="MainLayout/TopBarMargin/TopBar/ProgressInfo" unique_id=1534844390]
 layout_mode = 2
+theme_override_font_sizes/font_size = 32
 text = "Objects found: 0/4"
 
 [node name="ProgressBar" type="ProgressBar" parent="MainLayout/TopBarMargin/TopBar/ProgressInfo" unique_id=921799476]
 layout_mode = 2
+theme_override_font_sizes/font_size = 20
 max_value = 4.0
 step = 1.0
 show_percentage = false
