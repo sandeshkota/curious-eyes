@@ -15,6 +15,8 @@ const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 @onready var target_tray = $MainLayout/TargetTray
 @onready var top_bar = $MainLayout/TopBarMargin/TopBar
 @onready var completion_overlay = $LevelCompleteOverlay
+@onready var target_input_controller: TargetInputController = $TargetInputController
+@onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 
 var current_level: Dictionary = {}
 var target_objects: Dictionary = {}
@@ -31,8 +33,22 @@ func _ready() -> void:
 		_on_replay_requested
 	)
 
-	load_level.call_deferred(LEVEL_PATH)
+	target_input_controller.configure(
+		play_area,
+		target_layer
+	)
 
+	hitbox_debug_overlay.configure(
+		target_layer,
+		target_input_controller
+	)
+
+	target_input_controller.tap_processed.connect(
+		hitbox_debug_overlay.record_tap
+	)
+
+	load_level.call_deferred(LEVEL_PATH)
+	
 func load_level(file_path: String) -> void:
 	current_level = LevelLoader.load_level(file_path)
 
@@ -200,6 +216,7 @@ func _complete_level() -> void:
 		return
 
 	is_level_completed = true
+	target_input_controller.input_enabled = false
 
 	print("Level completed!")
 

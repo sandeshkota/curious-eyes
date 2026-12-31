@@ -4,6 +4,8 @@
 [ext_resource type="Script" uid="uid://b3527fx4dnfm6" path="res://scripts/ui/target_tray.gd" id="2_h5hde"]
 [ext_resource type="Script" uid="uid://du0ewbbsadk6b" path="res://scripts/ui/top_bar.gd" id="2_u3wq2"]
 [ext_resource type="PackedScene" uid="uid://bowchp7e6x464" path="res://scenes/components/level_complete_overlay.tscn" id="4_xbn6y"]
+[ext_resource type="Script" uid="uid://cqw1o52a6gmd0" path="res://scripts/game/target_input_controller.gd" id="5_874p4"]
+[ext_resource type="Script" uid="uid://boa8jy054rwk7" path="res://scripts/game/hitbox_debug_overlay.gd" id="6_xuyhh"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
@@ -115,3 +117,9 @@ layout_mode = 0
 offset_top = 1080.0
 offset_right = 1920.0
 offset_bottom = 1080.0
+
+[node name="TargetInputController" type="Node" parent="." unique_id=1454551767]
+script = ExtResource("5_874p4")
+
+[node name="HitboxDebugOverlay" type="Node2D" parent="." unique_id=1979608540]
+script = ExtResource("6_xuyhh")

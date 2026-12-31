@@ -17,7 +17,7 @@ var hitbox_valid: bool = true
 var has_sprite: bool = false
 
 func _ready() -> void:
-	input_pickable = hitbox_valid
+	input_pickable = false
 
 
 func configure(data: Dictionary) -> void:
@@ -97,22 +97,6 @@ func _draw() -> void:
 				draw_colored_polygon(points, object_color)
 
 
-func _input_event(
-	_viewport: Viewport,
-	event: InputEvent,
-	_shape_idx: int
-) -> void:
-	if is_found or not hitbox_valid:
-		return
-
-	if event is InputEventScreenTouch and event.pressed:
-		find_object()
-
-	elif event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			find_object()
-
-
 func find_object() -> void:
 	if is_found or not hitbox_valid:
 		return
@@ -183,3 +167,141 @@ func _configure_sprite(data: Dictionary) -> void:
 
 	has_sprite = true
 	sprite.show()
+
+
+func contains_point(viewport_position: Vector2) -> bool:
+	if is_found or not hitbox_valid:
+		return false
+
+	match hitbox_type:
+		"circle":
+			var shape_node := $Hitbox as CollisionShape2D
+			var shape := shape_node.shape as CircleShape2D
+
+			if shape == null or shape_node.disabled:
+				return false
+
+			var point := (
+				shape_node.get_global_transform_with_canvas()
+				.affine_inverse() * viewport_position
+			)
+
+			return point.length_squared() <= (
+				shape.radius * shape.radius
+			)
+
+		"rectangle":
+			var shape_node := $Hitbox as CollisionShape2D
+			var shape := shape_node.shape as RectangleShape2D
+
+			if shape == null or shape_node.disabled:
+				return false
+
+			var point := (
+				shape_node.get_global_transform_with_canvas()
+				.affine_inverse() * viewport_position
+			)
+
+			return Rect2(
+				-shape.size / 2.0,
+				shape.size
+			).has_point(point)
+
+		"ellipse", "polygon":
+			var polygon_node := $PolygonHitbox as CollisionPolygon2D
+
+			if polygon_node.disabled:
+				return false
+
+			var point := (
+				polygon_node.get_global_transform_with_canvas()
+				.affine_inverse() * viewport_position
+			)
+
+			return Geometry2D.is_point_in_polygon(
+				point,
+				polygon_node.polygon
+			)
+
+	return false
+
+
+func get_hitbox_screen_polygon() -> PackedVector2Array:
+	var points := PackedVector2Array()
+
+	if is_found or not hitbox_valid:
+		return points
+
+	var hitbox_transform: Transform2D
+
+	match hitbox_type:
+		"circle":
+			var node := $Hitbox as CollisionShape2D
+			var shape := node.shape as CircleShape2D
+
+			if shape == null or node.disabled:
+				return points
+
+			hitbox_transform = node.get_global_transform_with_canvas()
+
+			for i in range(48):
+				var angle := TAU * float(i) / 48.0
+				var point := Vector2(
+					cos(angle),
+					sin(angle)
+				) * shape.radius
+
+				points.append(point)
+
+		"rectangle":
+			var node := $Hitbox as CollisionShape2D
+			var shape := node.shape as RectangleShape2D
+
+			if shape == null or node.disabled:
+				return points
+
+			hitbox_transform = node.get_global_transform_with_canvas()
+
+			var half_size := shape.size / 2.0
+
+			points = PackedVector2Array([
+				Vector2(-half_size.x, -half_size.y),
+				Vector2(half_size.x, -half_size.y),
+				Vector2(half_size.x, half_size.y),
+				Vector2(-half_size.x, half_size.y)
+			])
+
+		"ellipse", "polygon":
+			var node := $PolygonHitbox as CollisionPolygon2D
+
+			if node.disabled:
+				return points
+
+			hitbox_transform = node.get_global_transform_with_canvas()
+			points = node.polygon
+
+		_:
+			return points
+
+	var viewport_transform := get_viewport().get_final_transform()
+
+	for i in range(points.size()):
+		points[i] = viewport_transform * (
+			hitbox_transform * points[i]
+		)
+
+	return points
+
+
+func get_hitbox_screen_bounds() -> Rect2:
+	var points := get_hitbox_screen_polygon()
+
+	if points.is_empty():
+		return Rect2()
+
+	var bounds := Rect2(points[0], Vector2.ZERO)
+
+	for point in points:
+		bounds = bounds.expand(point)
+
+	return bounds
