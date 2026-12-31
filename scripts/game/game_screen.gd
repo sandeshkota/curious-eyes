@@ -26,6 +26,9 @@ enum CompletionState {
 @onready var completion_overlay = $LevelCompleteOverlay
 @onready var target_input_controller: TargetInputController = $TargetInputController
 @onready var tap_feedback_controller = $MainLayout/PlayArea/TapFeedbackController
+@onready var hint_controller = $MainLayout/PlayArea/HintController
+@onready var hint_bar: MarginContainer = $MainLayout/HintBar
+@onready var hint_button: Button = $MainLayout/HintBar/HintRow/HintButton
 @onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 @onready var error_overlay = $LevelErrorOverlay
 @onready var back_button: Button = $BackButton
@@ -50,6 +53,11 @@ var _exit_input_was_enabled: bool = false
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
 	_configure_exit_controls()
+	UI_STYLE.apply_secondary_button(hint_button)
+	hint_button.pressed.connect(_on_hint_pressed)
+	hint_controller.state_changed.connect(_refresh_hint_button)
+	NavigationManager.screen_changed.connect(_on_hint_navigation_changed)
+	_refresh_hint_button()
 	_apply_player_preferences()
 	SettingsManager.settings_changed.connect(_apply_player_preferences)
 	play_area.resized.connect(_fit_scene)
@@ -154,6 +162,7 @@ func load_level(
 	# Enable gameplay.
 
 	target_input_controller.input_enabled = true
+	hint_controller.reset_session(current_level)
 
 	#print("Level loaded: ", current_level["name"])
 	#print("Scene dimensions: ", scene_size)
@@ -215,6 +224,7 @@ func _on_object_found(object_id: String) -> void:
 		return
 
 	found_objects[object_id] = true
+	hint_controller.notify_object_found(object_id)
 
 	target_tray.mark_found(object_id)
 
@@ -292,6 +302,8 @@ func _complete_level() -> void:
 		return
 
 	is_level_completed = true
+	hint_controller.clear_hint()
+	_refresh_hint_button()
 
 	if current_level.get("id") == LevelManager.get_current_level_id():
 		ProgressManager.mark_completed(LevelManager.get_current_category_id(), LevelManager.get_current_level_id())
@@ -429,6 +441,7 @@ func _unload_level() -> void:
 
 func _reset_gameplay_state() -> void:
 
+	hint_controller.reset_session()
 	tap_feedback_controller.clear_feedback()
 
 	_reset_exit_controls()
@@ -471,6 +484,8 @@ func _show_loading_error() -> void:
 	tap_feedback_controller.clear_feedback()
 
 	target_input_controller.input_enabled = false
+	hint_controller.clear_hint()
+	_refresh_hint_button()
 
 	completion_overlay.reset_overlay()
 
@@ -651,9 +666,11 @@ func _on_back_pressed() -> void:
 	_exit_input_was_enabled = target_input_controller.input_enabled
 	target_input_controller.input_enabled = false
 	tap_feedback_controller.clear_feedback()
+	hint_controller.clear_hint()
+	_refresh_hint_button()
 
 	# Warn only when leaving an unfinished, partially played level.
-	if not is_level_completed and not found_objects.is_empty() and not error_overlay.visible:
+	if not is_level_completed and (not found_objects.is_empty() or hint_controller.hints_used > 0) and not error_overlay.visible:
 		exit_title.text = "Leave this adventure?"
 		exit_message.text = "You will start this level again."
 		exit_stay_button.text = "Keep Playing"
@@ -678,6 +695,7 @@ func _on_exit_stay_pressed() -> void:
 		and not current_level.is_empty()
 	)
 	_exit_input_was_enabled = false
+	_refresh_hint_button()
 	back_button.grab_focus()
 
 
@@ -693,6 +711,8 @@ func _leave_game() -> void:
 		return
 
 	_exit_pending = true
+	hint_controller.clear_hint()
+	_refresh_hint_button()
 	back_button.disabled = true
 	exit_stay_button.disabled = true
 	exit_leave_button.disabled = true
@@ -735,3 +755,38 @@ func _apply_player_preferences() -> void:
 	target_input_controller.adaptive_touch_enabled = SettingsManager.enabled("adaptive_touch")
 	if not SettingsManager.enabled("tap_feedback"):
 		tap_feedback_controller.clear_feedback()
+
+
+# --------------------------------------------------
+# OPTIONAL PER-LEVEL HINTS
+# --------------------------------------------------
+
+func _can_use_hint() -> bool:
+	return (
+		not current_level.is_empty()
+		and not is_level_completed
+		and not _exit_pending
+		and not exit_confirmation.visible
+		and not error_overlay.visible
+		and not completion_overlay.visible
+		and target_input_controller.input_enabled
+		and not NavigationManager.is_navigating()
+	)
+
+
+func _refresh_hint_button() -> void:
+	hint_bar.visible = hint_controller.feature_enabled()
+	hint_button.visible = hint_bar.visible
+	hint_button.text = "Hint (%d)" % hint_controller.remaining_hints()
+	hint_button.disabled = not _can_use_hint() or not hint_controller.can_request_hint()
+
+
+func _on_hint_pressed() -> void:
+	if not _can_use_hint():
+		return
+	hint_controller.request_hint(target_objects, found_objects)
+	_refresh_hint_button()
+
+
+func _on_hint_navigation_changed(_previous: String, _current: String) -> void:
+	_refresh_hint_button.call_deferred()

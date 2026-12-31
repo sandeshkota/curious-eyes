@@ -1,11 +1,6 @@
 ### To run all tests
 
-for test in tests/test_*.gd; do
-	echo "Running $test"
-	/Applications/Godot.app/Contents/MacOS/Godot \
-		--headless --path . \
-		--script "res://$test" || break
-done
+python3 tools/run_tests.py  
 
 
 ### kill process

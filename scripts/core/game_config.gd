@@ -27,3 +27,14 @@ extends Resource
 @export var persistent_progress_enabled: bool = true
 @export var sequential_level_unlocking: bool = true
 @export var automatic_progress_save: bool = true
+
+
+@export_group("Hints")
+@export var hints_enabled: bool = true
+@export_range(0, 20, 1) var hints_per_level: int = 3
+@export_range(0.5, 10.0, 0.1) var hint_duration: float = 3.0
+@export_range(0.0, 1.0, 0.05) var hint_fade_duration: float = 0.35
+@export_range(0.0, 60.0, 1.0) var hint_padding: float = 12.0
+@export_range(8.0, 100.0, 1.0) var hint_min_radius: float = 28.0
+@export_range(1.0, 12.0, 0.5) var hint_border_width: float = 4.0
+@export var hint_color: Color = Color(0.92, 0.71, 0.30, 0.92)

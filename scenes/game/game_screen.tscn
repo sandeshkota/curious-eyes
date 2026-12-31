@@ -10,6 +10,8 @@
 
 [ext_resource type="Script" path="res://scripts/game/tap_feedback_controller.gd" id="8_tap_feedback"]
 
+[ext_resource type="Script" path="res://scripts/game/hint_controller.gd" id="9_hint"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
 
@@ -123,9 +125,35 @@ centered = false
 
 [node name="TargetLayer" type="Node2D" parent="MainLayout/PlayArea/SceneContent" unique_id=837593582]
 
+[node name="HintController" type="Node2D" parent="MainLayout/PlayArea"]
+z_index = 1
+script = ExtResource("9_hint")
+
 [node name="TapFeedbackController" type="Node2D" parent="MainLayout/PlayArea"]
 z_index = 2
 script = ExtResource("8_tap_feedback")
+
+[node name="HintBar" type="MarginContainer" parent="MainLayout"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 8
+
+[node name="HintRow" type="HBoxContainer" parent="MainLayout/HintBar"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="HintButton" type="Button" parent="MainLayout/HintBar/HintRow"]
+custom_minimum_size = Vector2(360, 144)
+layout_mode = 2
+disabled = true
+theme_override_font_sizes/font_size = 38
+text = "Hint (3)"
+tooltip_text = "Show one hidden object"
 
 [node name="TargetTray" type="PanelContainer" parent="MainLayout" unique_id=747959932]
 custom_minimum_size = Vector2(0, 200)

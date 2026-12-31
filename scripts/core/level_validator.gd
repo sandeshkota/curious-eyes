@@ -238,6 +238,15 @@ static func validate_level(
 	if not _is_non_empty_string(data.get("difficulty", null)):
 		errors.append("Invalid difficulty")
 
+	# Optional per-level hint budget. JSON numbers are floats, so accept
+	# only finite whole values in the supported range.
+	if data.has("hint_limit"):
+		var hint_limit: Variant = data["hint_limit"]
+		if not (hint_limit is int or hint_limit is float):
+			errors.append("Invalid hint limit: expected a whole number from 0 to 20")
+		elif not is_finite(float(hint_limit)) or floor(float(hint_limit)) != float(hint_limit) or hint_limit < 0 or hint_limit > 20:
+			errors.append("Invalid hint limit: expected a whole number from 0 to 20")
+
 	# Scene dimensions
 
 	var scene_size := _validate_scene_size(
