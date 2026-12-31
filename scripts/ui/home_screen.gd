@@ -51,7 +51,7 @@ func _ready() -> void:
 
 func _configure_buttons() -> void:
 
-	play_button.text = "Play"
+	play_button.text = "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"
 
 	play_button.disabled = false
 
@@ -114,7 +114,7 @@ func _prepare_gameplay() -> bool:
 
 			return false
 
-	if not LevelManager.select_first_available_level():
+	if not ProgressManager.select_continue():
 
 		push_warning(
 			"No available levels"
@@ -131,7 +131,7 @@ func _show_start_error(message: String) -> void:
 
 	play_button.disabled = false
 
-	play_button.text = "Play"
+	play_button.text = "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"
 
 	status_label.text = message
 

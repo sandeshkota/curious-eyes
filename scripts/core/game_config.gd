@@ -22,3 +22,8 @@ extends Resource
 @export_range(0.0, 1.0) var ripple_ring_opacity: float = 0.6
 @export_range(0.0, 10.0) var ripple_ring_thickness: float = 1.5
 @export_range(0.0, 1.0) var ripple_ring_opacity_decay: float = 0.18
+
+@export_group("Progression")
+@export var persistent_progress_enabled: bool = true
+@export var sequential_level_unlocking: bool = true
+@export var automatic_progress_save: bool = true

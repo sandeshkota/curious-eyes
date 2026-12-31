@@ -37,6 +37,7 @@ func populate_categories() -> void:
 		var category_id: String = str(category.get("id", ""))
 		var level_count: int = LevelManager.get_level_count(category_id, true)
 		var card = CATEGORY_CARD_SCENE.instantiate()
+		card.completed_count = ProgressManager.completed_count(category_id)
 		card.configure(category, level_count)
 		card.category_selected.connect(_on_category_selected)
 		category_list.add_child(card)

@@ -13,6 +13,7 @@ const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 
 var category_id: String = ""
 var level_count: int = 0
+var completed_count: int = 0
 var _category_data: Dictionary = {}
 
 
@@ -35,6 +36,8 @@ func _refresh_display() -> void:
 	description_label.text = str(_category_data.get("description", ""))
 	description_label.visible = not description_label.text.is_empty()
 	level_count_label.text = "1 level" if level_count == 1 else "%d levels" % level_count
+	if completed_count > 0:
+		level_count_label.text = "%d/%d completed" % [completed_count, level_count]
 	_configure_thumbnail()
 	var category_enabled: bool = bool(_category_data.get("enabled", true))
 	var can_explore: bool = not category_id.is_empty() and category_enabled and level_count > 0

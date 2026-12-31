@@ -15,6 +15,14 @@ var level_number: int = 1
 var level_name: String = "The Garden"
 var thumbnail_path: String = ""
 var available: bool = true
+var locked: bool = false
+var completed: bool = false
+
+func set_progress(p_locked: bool, p_completed: bool) -> void:
+	locked = p_locked
+	completed = p_completed
+	if is_node_ready():
+		_refresh_display()
 
 
 func _ready() -> void:
@@ -48,7 +56,12 @@ func _refresh_display() -> void:
 	level_number_label.text = "Level %d" % level_number
 	level_name_label.text = level_name
 	play_button.text = "Play" if available else "Coming Soon"
-	play_button.disabled = not available or level_id.is_empty()
+	if available and locked:
+		play_button.text = "Locked"
+	elif available and completed:
+		play_button.text = "Replay"
+		level_number_label.text += " - Completed"
+	play_button.disabled = not available or locked or level_id.is_empty()
 	_configure_thumbnail()
 
 

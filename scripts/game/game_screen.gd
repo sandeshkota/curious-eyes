@@ -291,6 +291,9 @@ func _complete_level() -> void:
 
 	is_level_completed = true
 
+	if current_level.get("id") == LevelManager.get_current_level_id():
+		ProgressManager.mark_completed(LevelManager.get_current_category_id(), LevelManager.get_current_level_id())
+
 	completion_state = _determine_completion_state()
 
 	target_input_controller.input_enabled = false
@@ -594,7 +597,7 @@ func _on_next_level_requested() -> void:
 
 func _determine_completion_state() -> CompletionState:
 
-	if LevelManager.is_last_level_in_category():
+	if ProgressManager.is_world_completed(LevelManager.get_current_category_id()):
 		return CompletionState.CATEGORY_COMPLETED
 
 	return CompletionState.LEVEL_COMPLETED

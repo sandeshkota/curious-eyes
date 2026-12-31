@@ -15,3 +15,7 @@ incorrect_border = Color(0.92941177, 0.41960785, 0.3882353, 1)
 ripple_ring_spacing = 5.0
 ripple_ring_opacity = 1.0
 ripple_ring_thickness = 2.0
+
+persistent_progress_enabled = true
+sequential_level_unlocking = true
+automatic_progress_save = true

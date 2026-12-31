@@ -88,6 +88,7 @@ func populate_levels() -> void:
 				true
 			)
 
+		card.set_progress(not ProgressManager.is_unlocked(category_id, level_id), ProgressManager.is_completed(level_id))
 		card.level_selected.connect(_on_level_selected)
 		level_list.add_child(card)
 
@@ -151,6 +152,10 @@ func _on_level_selected(level_id: String) -> void:
 	if category_id.is_empty() or level_id.is_empty():
 		return
 
+	if not ProgressManager.is_unlocked(category_id, level_id):
+		_show_status("Complete the previous level first.")
+		return
+
 	_set_launch_pending(true)
 	status_label.text = ""
 	status_label.hide()
@@ -174,7 +179,7 @@ func _set_launch_pending(pending: bool) -> void:
 	_is_starting_game = pending
 	back_button.disabled = pending
 	for card in level_list.get_children():
-		card.play_button.disabled = pending or not card.available or card.level_id.is_empty()
+		card.play_button.disabled = pending or not card.available or card.locked or card.level_id.is_empty()
 
 
 func _on_back_pressed() -> void:
