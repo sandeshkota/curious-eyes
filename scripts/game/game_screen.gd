@@ -597,7 +597,10 @@ func _on_next_level_requested() -> void:
 
 func _determine_completion_state() -> CompletionState:
 
-	if ProgressManager.is_world_completed(LevelManager.get_current_category_id()):
+	# A previously completed world must not suppress Next Level on replay.
+	if (current_level.get("id") == LevelManager.get_current_level_id()
+		and LevelManager.is_last_level_in_category()
+		and ProgressManager.is_world_completed(LevelManager.get_current_category_id())):
 		return CompletionState.CATEGORY_COMPLETED
 
 	return CompletionState.LEVEL_COMPLETED

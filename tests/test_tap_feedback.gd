@@ -3,7 +3,7 @@ extends SceneTree
 
 const FEEDBACK_SCRIPT = "res://scripts/game/tap_feedback_controller.gd"
 const INPUT_SCRIPT = "res://scripts/game/target_input_controller.gd"
-const EXPECTED = 49
+const EXPECTED = 55
 var passed := 0
 var failed := 0
 
@@ -50,9 +50,9 @@ func _run() -> void:
 	root.add_child(area)
 	var feedback = feedback_script.new()
 	area.add_child(feedback)
-	feedback.config = feedback.config.duplicate(true)
+	feedback.config = load("res://scripts/core/game_config.gd").new()
 	var config = feedback.config
-	_check(config.tap_feedback_enabled and config.correct_feedback_enabled and config.incorrect_feedback_enabled, "All feedback enabled by default")
+	_check(config.tap_feedback_enabled and config.correct_feedback_enabled and config.incorrect_feedback_enabled, "All feedback enabled in script defaults")
 	_check(is_equal_approx(config.maximum_radius, 40.0) and is_equal_approx(config.border_width, 2.0), "Default radius and subtle border")
 	_check(config.correct_fill == Color("DCE5CD") and config.incorrect_fill == Color("EDDDD3"), "Approved pastel fill colors")
 	_check(config.correct_border == Color("B9CBA6") and config.incorrect_border == Color("D6BCAF"), "Approved subtle border colors")
@@ -110,7 +110,27 @@ func _run() -> void:
 	feedback.config = null
 	feedback.show_feedback(tap, true)
 	_check(not feedback.is_feedback_active(), "Null configuration handled safely")
-	feedback.config = load("res://resources/game_config.tres").duplicate(true)
+	feedback.config = load("res://scripts/core/game_config.gd").new()
+	config = feedback.config
+	print("Ripple configuration")
+	_check(config.ripple_enabled and config.ripple_ring_count == 3, "Ripple defaults enabled with three rings")
+	_check(is_equal_approx(config.ripple_ring_spacing, 6.0) and is_equal_approx(config.ripple_ring_thickness, 1.5), "Ripple geometry defaults")
+	_check(is_equal_approx(config.ripple_ring_opacity, 0.6) and is_equal_approx(config.ripple_ring_opacity_decay, 0.18), "Ripple opacity defaults")
+	config.ripple_ring_count = 2
+	feedback.show_feedback(tap, true)
+	await process_frame
+	await process_frame
+	_check(feedback.is_feedback_active() and config.ripple_ring_count == 2, "Two-ring configuration supports active feedback")
+	config.ripple_ring_count = 4
+	await process_frame
+	await process_frame
+	_check(feedback.is_feedback_active() and config.ripple_ring_count == 4, "Four-ring configuration supports active feedback")
+	config.ripple_enabled = false
+	await process_frame
+	await process_frame
+	_check(feedback.is_feedback_active(), "Disabling outer rings preserves base feedback")
+	feedback.clear_feedback()
+	config.ripple_enabled = true
 
 	print("Exact and adaptive routing")
 	var targets := Node2D.new()
@@ -179,6 +199,8 @@ func _run() -> void:
 	if effects == null:
 		_finish()
 		return
+	# Isolate integration checks from developer-customized production timings/toggles.
+	effects.config = load("res://scripts/core/game_config.gd").new()
 	var pos: Vector2 = game.play_area.get_global_transform_with_canvas() * (game.play_area.size / 2.0)
 	game.target_input_controller.tap_processed.emit(pos, "")
 	_check(effects.is_feedback_active() and not effects._correct, "Gameplay miss signal reaches indicator")

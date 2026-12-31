@@ -1,4 +1,5 @@
 
+import argparse
 import re
 import shutil
 import subprocess
@@ -123,7 +124,22 @@ def run_test(test_file):
     }
 
 
-def main():
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Run all test suites or select specific suites."
+    )
+    parser.add_argument(
+        "-s",
+        "--suite",
+        nargs="+",
+        metavar="NAME",
+        help=(
+            "suite name(s) to run (for example: home_screen gameplay_back); "
+            "the test_ prefix is optional"
+        ),
+    )
+    args = parser.parse_args(argv)
+
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     test_files = sorted(TEST_DIR.glob("test_*.gd"))
@@ -131,6 +147,34 @@ def main():
     if not test_files:
         print("ERROR: No test scripts found.")
         return 1
+
+    if args.suite:
+        suites_by_name = {
+            test_file.stem.removeprefix("test_"): test_file
+            for test_file in test_files
+        }
+        selected_names = {
+            name.removeprefix("test_")
+            for name in args.suite
+        }
+        unknown_names = selected_names - suites_by_name.keys()
+
+        if unknown_names:
+            print(
+                "ERROR: Unknown test suite(s): "
+                + ", ".join(sorted(unknown_names))
+            )
+            print(
+                "Available suites: "
+                + ", ".join(sorted(suites_by_name))
+            )
+            return 1
+
+        test_files = [
+            test_file
+            for test_file in test_files
+            if test_file.stem.removeprefix("test_") in selected_names
+        ]
 
     if not Path(GODOT).is_file():
         print("ERROR: Godot executable not found.")
