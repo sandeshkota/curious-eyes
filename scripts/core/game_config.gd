@@ -38,3 +38,8 @@ extends Resource
 @export_range(8.0, 100.0, 1.0) var hint_min_radius: float = 28.0
 @export_range(1.0, 12.0, 0.5) var hint_border_width: float = 4.0
 @export var hint_color: Color = Color(0.92, 0.71, 0.30, 0.92)
+
+
+@export_group("Rewards")
+@export var rewards_enabled: bool = true
+@export var reward_completion_summary_enabled: bool = true

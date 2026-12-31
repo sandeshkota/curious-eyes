@@ -13,7 +13,10 @@ func _read(path: String) -> Variant:
 		return null
 	var data: Variant = JSON.parse_string(file.get_as_text())
 	file.close()
-	if not data is Dictionary or data.get("schema_version") != 1:
+	if not data is Dictionary:
+		return null
+	var version: Variant = data.get("schema_version")
+	if not (version is int or version is float) or version != 1:
 		return null
 	var ids: Variant = data.get("completed")
 	if not ids is Array:
@@ -21,7 +24,24 @@ func _read(path: String) -> Variant:
 	for id in ids:
 		if not id is String or id.is_empty():
 			return null
+	# Old v1 saves contain only completed. Optional reward fields are
+	# normalized independently so a malformed reward entry never discards
+	# otherwise-valid level completion data.
+	data["earned_worlds"] = _valid_reward_ids(data.get("earned_worlds", []))
+	data["earned_badges"] = _valid_reward_ids(data.get("earned_badges", []))
 	return data
+
+
+func _valid_reward_ids(value: Variant) -> Array:
+	var result: Array = []
+	var seen: Dictionary = {}
+	if value is Array:
+		for id in value:
+			if id is String and not id.strip_edges().is_empty() and not seen.has(id):
+				result.append(id)
+				seen[id] = true
+	return result
+
 
 func load_progress() -> Dictionary:
 	last_error = ""
@@ -36,15 +56,20 @@ func load_progress() -> Dictionary:
 	if FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak"):
 		last_error = "Progress file invalid; starting with empty progress."
 		push_warning(last_error)
-	return {"schema_version": 1, "completed": []}
+	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": []}
 
-func save_progress(ids: Array) -> bool:
+func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = []) -> bool:
 	last_error = ""
 	var temp := save_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		return _fail("Unable to open temporary save")
-	file.store_string(JSON.stringify({"schema_version": 1, "completed": ids}))
+	file.store_string(JSON.stringify({
+		"schema_version": 1,
+		"completed": ids,
+		"earned_worlds": _valid_reward_ids(world_ids),
+		"earned_badges": _valid_reward_ids(badge_ids)
+	}))
 	file.flush()
 	var error := file.get_error()
 	file.close()

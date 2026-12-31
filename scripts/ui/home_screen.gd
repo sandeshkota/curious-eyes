@@ -2,6 +2,7 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
 @onready var play_button: Button = \
 	$CenterContainer/MainContent/ButtonContainer/PlayButton
@@ -11,6 +12,8 @@ const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 
 @onready var settings_button: Button = \
 	$CenterContainer/MainContent/ButtonContainer/SettingsButton
+
+@onready var rewards_button: Button = $CenterContainer/MainContent/ButtonContainer/RewardsButton
 
 @onready var status_label: Label = \
 	$CenterContainer/MainContent/StatusLabel
@@ -46,6 +49,7 @@ func _ready() -> void:
 	)
 	explore_button.pressed.connect(_on_explore_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
+	rewards_button.pressed.connect(_on_rewards_pressed)
 
 	print("Home Screen initialized")
 
@@ -59,6 +63,8 @@ func _configure_buttons() -> void:
 	explore_button.disabled = false
 
 	settings_button.disabled = false
+	rewards_button.visible = REWARD_CATALOG.enabled()
+	rewards_button.disabled = not rewards_button.visible
 
 
 func _configure_footer() -> void:
@@ -181,6 +187,7 @@ func _apply_visual_style() -> void:
 	UI_STYLE.apply_secondary_button(
 		settings_button
 	)
+	UI_STYLE.apply_secondary_button(rewards_button)
 
 
 func _on_explore_pressed() -> void:
@@ -221,4 +228,15 @@ func _on_settings_pressed() -> void:
 		return
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_SETTINGS):
 		status_label.text = "Couldn't open settings. Try again!"
+		status_label.show()
+
+
+func _on_rewards_pressed() -> void:
+	if _is_starting_game or NavigationManager.is_navigating() or not REWARD_CATALOG.enabled():
+		return
+	_clear_status()
+	rewards_button.disabled = true
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_REWARDS):
+		rewards_button.disabled = false
+		status_label.text = "Couldn't open your rewards. Try again!"
 		status_label.show()

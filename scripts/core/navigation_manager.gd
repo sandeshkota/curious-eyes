@@ -34,6 +34,7 @@ const SCREEN_CATEGORIES: String = "categories"
 const SCREEN_LEVELS: String = "levels"
 const SCREEN_GAME: String = "game"
 const SCREEN_SETTINGS: String = "settings"
+const SCREEN_REWARDS: String = "rewards"
 
 
 const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
@@ -50,7 +51,8 @@ var _screen_paths: Dictionary = {
 	SCREEN_CATEGORIES: CATEGORY_SCREEN_PATH,
 	SCREEN_LEVELS: LEVEL_SCREEN_PATH,
 	SCREEN_GAME: GAME_SCREEN_PATH,
-	SCREEN_SETTINGS: "res://scenes/menus/settings_screen.tscn"
+	SCREEN_SETTINGS: "res://scenes/menus/settings_screen.tscn",
+	SCREEN_REWARDS: "res://scenes/menus/rewards_screen.tscn"
 }
 
 var _current_screen_id: String = ""

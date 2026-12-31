@@ -4,6 +4,8 @@ extends Control
 signal replay_requested
 signal next_level_requested
 
+const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
+
 const TROPHY_TEXTURE = preload(
 	"res://assets/ui/trophy.svg"
 )
@@ -17,6 +19,7 @@ const TROPHY_TEXTURE = preload(
 @onready var title_label: Label = $CenterContainer/CompletionPanel/Content/Title
 @onready var message_label: Label = $CenterContainer/CompletionPanel/Content/Message
 @onready var status_label: Label = $CenterContainer/CompletionPanel/Content/Status
+@onready var reward_message_label: Label = $CenterContainer/CompletionPanel/Content/RewardMessage
 @onready var button_spacer: Control = $CenterContainer/CompletionPanel/Content/ButtonSpacer
 
 @onready var next_level_button: Button = $CenterContainer/CompletionPanel/Content/NextLevelButton
@@ -64,7 +67,7 @@ func _configure_layout() -> void:
 
 	button_spacer.custom_minimum_size.y = 12
 
-	for label in [title_label, message_label, status_label]:
+	for label in [title_label, message_label, status_label, reward_message_label]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -106,6 +109,7 @@ func _configure_styles() -> void:
 	_style_label(title_label, 46, Color("#51483C"))
 	_style_label(message_label, 28, Color("#817568"))
 	_style_label(status_label, 24, Color("#43804B"))
+	_style_label(reward_message_label, 30, Color("#637E4B"))
 
 	_style_button(
 		next_level_button,
@@ -170,10 +174,13 @@ func _style_button(
 
 func show_completion(
 	target_count: int,
-	has_next_level: bool = false
+	has_next_level: bool = false,
+	rewards: Dictionary = {}
 ) -> void:
 
 	reset_overlay()
+	reward_message_label.text = REWARD_CATALOG.completion_message(rewards)
+	reward_message_label.visible = not reward_message_label.text.is_empty()
 
 	var active_session := overlay_session_id
 
@@ -252,6 +259,8 @@ func reset_overlay() -> void:
 	
 	status_label.text = ""
 	status_label.hide()
+	reward_message_label.text = ""
+	reward_message_label.hide()
 
 	next_level_button.show()
 	next_level_button.text = "Next Level"
@@ -297,10 +306,11 @@ func show_transition_error(
 
 func show_category_completion(
 	category_name: String,
-	target_count: int
+	target_count: int,
+	rewards: Dictionary = {}
 ) -> void:
 
-	show_completion(target_count, false)
+	show_completion(target_count, false, rewards)
 
 	stars.texture = TROPHY_TEXTURE
 

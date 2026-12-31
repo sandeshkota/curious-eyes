@@ -3,6 +3,7 @@ extends PanelContainer
 signal level_selected(level_id: String)
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
 @onready var thumbnail: TextureRect = $Content/ThumbnailContainer/Thumbnail
 @onready var placeholder_label: Label = $Content/ThumbnailContainer/PlaceholderLabel
@@ -61,6 +62,8 @@ func _refresh_display() -> void:
 	elif available and completed:
 		play_button.text = "Replay"
 		level_number_label.text += " - Completed"
+		if REWARD_CATALOG.enabled():
+			level_number_label.text += " · %d stars" % REWARD_CATALOG.STARS_PER_LEVEL
 	play_button.disabled = not available or locked or level_id.is_empty()
 	_configure_thumbnail()
 

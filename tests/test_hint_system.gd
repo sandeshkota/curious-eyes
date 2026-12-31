@@ -35,12 +35,41 @@ func _run() -> void:
 	_check(config.hints_enabled and config.hints_per_level == 3, "Three hints enabled by default")
 	_check(hint.remaining_hints() == 3 and hint.hints_used == 0, "Fresh hint budget")
 	_check(game.hint_button.is_visible_in_tree() and not game.hint_button.disabled, "Hint button enabled")
-	_check(game.hint_button.text == "Hint (3)", "Initial counter")
+	_check(game.hint_button.text == "3", "Initial counter")
 	_check(game.hint_button.size.y >= 144.0, "Large portrait touch area")
 	_check(not game.hint_button.get_global_rect().intersects(game.play_area.get_global_rect()), "Button outside gameplay hit region")
 	_check(not game.hint_button.get_global_rect().intersects(game.target_tray.get_global_rect()), "No overlap with scroll tray")
+	_check(game.hint_button.get_parent() == game.top_bar and game.get_node_or_null("MainLayout/HintBar") == null, "Hint is inside top bar; old row removed")
+	_check(game.hint_button.icon != null and game.hint_button.tooltip_text == "Hint: 3 remaining", "Compact icon and accessible count")
+	_check(game.hint_button.accessibility_name == "Hint: 3 remaining", "Accessible description")
+	_check(game.hint_button.size.x >= 144.0 and game.hint_button.size.x <= 192.0, "Compact generous-width target")
+	_check(_header_layout_ok(game), "Header fits without overlapping Back, progress or artwork")
+	_check(game.get_node("MainLayout/TopBarMargin").size.y <= 160.1, "Original 160-unit header height maintained")
+	# Check representative display ratios, including a long level name and
+	# two-digit progress/budget for future 20-object levels.
+	var initial_size := root.size
+	var previous_title: String = game.top_bar.level_title.text
+	game.top_bar.configure("The Extraordinary Adventure in the Garden", 10, 20)
+	game.top_bar.update_progress(19)
+	game.hint_button.text = "20"
+	for sz in [Vector2i(320, 568), Vector2i(360, 800), Vector2i(768, 1024), Vector2i(960, 540)]:
+		root.size = sz
+		await process_frame
+		await process_frame
+		_check(_header_layout_ok(game) and game.get_node("MainLayout/TopBarMargin").size.y <= 160.1, "Header fits at %s with long title and two-digit counts" % str(sz))
+	root.size = initial_size
+	game.top_bar.configure(previous_title, 1, 4)
+	game._refresh_hint_button()
+	await process_frame
+	await process_frame
 	var event_count := [0]
 	game.target_input_controller.tap_processed.connect(func(_pos, _id): event_count[0] += 1)
+	# Tapping the right edge of the tray (the former proposed dock position)
+	# must never spend a hint.
+	var tray_pos: Vector2 = game.target_tray.get_global_transform_with_canvas() * Vector2(game.target_tray.size.x - 24.0, game.target_tray.size.y * 0.5)
+	_press_mouse(tray_pos)
+	await process_frame
+	_check(hint.hints_used == 0 and event_count[0] == 0, "Tray tap never spends a hint")
 	# Exercise actual GUI routing, including release, not just the signal.
 	var button_center: Vector2 = game.hint_button.get_global_transform_with_canvas() * (game.hint_button.size / 2.0)
 	_press_mouse(button_center)
@@ -48,7 +77,7 @@ func _run() -> void:
 	_check(event_count[0] == 0, "Hint control does not emit a gameplay tap")
 	_check(hint.is_hint_active() and hint.active_target_id == "apple_01", "Hint highlights first eligible object")
 	_check(hint.hints_used == 1 and hint.remaining_hints() == 2, "One hint consumed")
-	_check(game.hint_button.text == "Hint (2)" and game.hint_button.disabled, "Active hint disables repeated use")
+	_check(game.hint_button.text == "2" and game.hint_button.disabled, "Active hint disables repeated use")
 	_check(game.found_objects.is_empty() and game.target_layer.get_child_count() == 4, "Hint does not find or remove an object")
 	_check(hint.is_processing(), "Highlight processing active")
 	game._on_hint_pressed()
@@ -98,7 +127,7 @@ func _run() -> void:
 	_check(not game.hint_button.disabled and hint.remaining_hints() == 1, "Finding hinted object does not refund budget")
 	game.hint_button.pressed.emit()
 	_check(hint.active_target_id == "spoon_01" and hint.remaining_hints() == 0, "Third hint selects remaining unhinted object")
-	_check(game.hint_button.text == "Hint (0)" and game.hint_button.disabled, "Exhausted budget shown")
+	_check(game.hint_button.text == "0" and game.hint_button.disabled, "Exhausted budget shown")
 	hint._process(config.hint_duration)
 	game._on_hint_pressed()
 	_check(not hint.is_hint_active() and hint.hints_used == 3, "Cannot exceed limit after expiry")
@@ -143,18 +172,24 @@ func _run() -> void:
 	level["hint_limit"] = 1
 	_write_level(level)
 	_check(game.load_level(TEMP_LEVEL, "level_001"), "Loader accepts per-level override")
-	_check(hint.remaining_hints() == 1 and game.hint_button.text == "Hint (1)", "Override budget applied")
+	_check(hint.remaining_hints() == 1 and game.hint_button.text == "1", "Override budget applied")
 	game.hint_button.pressed.emit()
 	_check(hint.remaining_hints() == 0 and hint.is_hint_active(), "One-use level budget enforced")
+	await process_frame
+	await process_frame
+	var enabled_play_height: float = game.play_area.size.y
 	level["hint_limit"] = 0
 	_write_level(level)
 	_check(game.load_level(TEMP_LEVEL, "level_001"), "Load zero-hint level")
-	_check(not game.hint_bar.visible and not game.hint_button.visible and hint.remaining_hints() == 0, "Zero hint limit hides controls")
+	_check(not game.hint_button.visible and hint.remaining_hints() == 0, "Zero hint limit hides controls")
+	await process_frame
+	await process_frame
+	_check(is_equal_approx(game.play_area.size.y, enabled_play_height), "Showing or hiding hints never changes play area height")
 	config.hints_enabled = false
 	level["hint_limit"] = 2
 	_write_level(level)
 	_check(game.load_level(TEMP_LEVEL, "level_001"), "Load override with master switch off")
-	_check(not game.hint_bar.visible and not hint.request_hint(game.target_objects, game.found_objects), "Master switch takes precedence")
+	_check(not game.hint_button.visible and not hint.request_hint(game.target_objects, game.found_objects), "Master switch takes precedence")
 	config.hints_enabled = true
 	config.hints_per_level = 0
 	game._load_selected_level()
@@ -181,7 +216,7 @@ func _run() -> void:
 	game.hint_button.pressed.emit()
 	config.hints_enabled = false
 	hint._process(0.01)
-	_check(not hint.is_hint_active() and not game.hint_bar.visible, "Disabling active feature clears cue")
+	_check(not hint.is_hint_active() and not game.hint_button.visible, "Disabling active feature clears cue")
 	config.hints_enabled = true
 	game._load_selected_level()
 
@@ -198,6 +233,21 @@ func _run() -> void:
 	_check(ready and ref.get_ref() == null, "Leaving gameplay frees hint controller")
 	DirAccess.remove_absolute(TEMP_LEVEL)
 	_finish()
+
+
+func _header_layout_ok(game: Control) -> bool:
+	var button: Button = game.hint_button
+	var header: Control = game.get_node("MainLayout/TopBarMargin")
+	var rect := button.get_global_rect()
+	return (
+		header.get_global_rect().encloses(rect)
+		and not rect.intersects(game.back_button.get_global_rect())
+		and not rect.intersects(game.top_bar.level_info.get_global_rect())
+		and not rect.intersects(game.top_bar.progress_info.get_global_rect())
+		and not rect.intersects(game.play_area.get_global_rect())
+		and not rect.intersects(game.target_tray.get_global_rect())
+		and game.get_global_rect().encloses(rect)
+	)
 
 
 func _press_mouse(position: Vector2) -> void:

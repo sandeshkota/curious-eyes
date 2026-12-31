@@ -11,6 +11,7 @@
 [ext_resource type="Script" path="res://scripts/game/tap_feedback_controller.gd" id="8_tap_feedback"]
 
 [ext_resource type="Script" path="res://scripts/game/hint_controller.gd" id="9_hint"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/hint_bulb.png" id="10_hint_icon"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
@@ -66,9 +67,9 @@ custom_minimum_size = Vector2(0, 160)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 16
+theme_override_constants/margin_top = 8
 theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 16
+theme_override_constants/margin_bottom = 8
 
 [node name="TopBar" type="HBoxContainer" parent="MainLayout/TopBarMargin" unique_id=416235732]
 layout_mode = 2
@@ -112,6 +113,21 @@ max_value = 4.0
 step = 1.0
 show_percentage = false
 
+[node name="HintButton" type="Button" parent="MainLayout/TopBarMargin/TopBar"]
+visible = false
+custom_minimum_size = Vector2(176, 144)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 0
+disabled = true
+theme_override_constants/h_separation = 8
+theme_override_constants/icon_max_width = 56
+theme_override_font_sizes/font_size = 42
+text = "3"
+icon = ExtResource("10_hint_icon")
+expand_icon = true
+tooltip_text = "Hint: 3 remaining"
+
 [node name="PlayArea" type="Control" parent="MainLayout" unique_id=443659874]
 clip_contents = true
 layout_mode = 2
@@ -132,28 +148,6 @@ script = ExtResource("9_hint")
 [node name="TapFeedbackController" type="Node2D" parent="MainLayout/PlayArea"]
 z_index = 2
 script = ExtResource("8_tap_feedback")
-
-[node name="HintBar" type="MarginContainer" parent="MainLayout"]
-visible = false
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 32
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 32
-theme_override_constants/margin_bottom = 8
-
-[node name="HintRow" type="HBoxContainer" parent="MainLayout/HintBar"]
-layout_mode = 2
-mouse_filter = 2
-alignment = 2
-
-[node name="HintButton" type="Button" parent="MainLayout/HintBar/HintRow"]
-custom_minimum_size = Vector2(360, 144)
-layout_mode = 2
-disabled = true
-theme_override_font_sizes/font_size = 38
-text = "Hint (3)"
-tooltip_text = "Show one hidden object"
 
 [node name="TargetTray" type="PanelContainer" parent="MainLayout" unique_id=747959932]
 custom_minimum_size = Vector2(0, 200)

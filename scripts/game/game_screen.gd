@@ -27,8 +27,7 @@ enum CompletionState {
 @onready var target_input_controller: TargetInputController = $TargetInputController
 @onready var tap_feedback_controller = $MainLayout/PlayArea/TapFeedbackController
 @onready var hint_controller = $MainLayout/PlayArea/HintController
-@onready var hint_bar: MarginContainer = $MainLayout/HintBar
-@onready var hint_button: Button = $MainLayout/HintBar/HintRow/HintButton
+@onready var hint_button: Button = $MainLayout/TopBarMargin/TopBar/HintButton
 @onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 @onready var error_overlay = $LevelErrorOverlay
 @onready var back_button: Button = $BackButton
@@ -53,7 +52,7 @@ var _exit_input_was_enabled: bool = false
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
 	_configure_exit_controls()
-	UI_STYLE.apply_secondary_button(hint_button)
+	_configure_hint_button()
 	hint_button.pressed.connect(_on_hint_pressed)
 	hint_controller.state_changed.connect(_refresh_hint_button)
 	NavigationManager.screen_changed.connect(_on_hint_navigation_changed)
@@ -305,8 +304,13 @@ func _complete_level() -> void:
 	hint_controller.clear_hint()
 	_refresh_hint_button()
 
+	# Capture this completion's reward delta before asynchronous UI effects.
+	# The session guard below prevents rewards appearing on a later replay.
+	var rewards: Dictionary = {}
 	if current_level.get("id") == LevelManager.get_current_level_id():
-		ProgressManager.mark_completed(LevelManager.get_current_category_id(), LevelManager.get_current_level_id())
+		rewards = ProgressManager.mark_completed_with_rewards(
+			LevelManager.get_current_category_id(), LevelManager.get_current_level_id()
+		)
 
 	completion_state = _determine_completion_state()
 
@@ -345,14 +349,16 @@ func _complete_level() -> void:
 
 		completion_overlay.show_category_completion(
 			category_name,
-			total_targets
+			total_targets,
+			rewards
 		)
 
 	else:
 
 		completion_overlay.show_completion(
 			total_targets,
-			LevelManager.has_next_level()
+			LevelManager.has_next_level(),
+			rewards
 		)
 
 
@@ -761,6 +767,27 @@ func _apply_player_preferences() -> void:
 # OPTIONAL PER-LEVEL HINTS
 # --------------------------------------------------
 
+func _configure_hint_button() -> void:
+	# Same design language as the secondary controls, but a compact,
+	# muted amber button with enough room for a two-digit hint count.
+	UI_STYLE.apply_secondary_button(hint_button)
+	var palette := {
+		"normal": Color("#F4DFAA"),
+		"hover": Color("#F7E7BC"),
+		"pressed": Color("#E6C986"),
+		"disabled": UI_STYLE.DISABLED_BACKGROUND
+	}
+	for state in palette:
+		var border := Color("#D7BE80") if state != "disabled" else Color("#D8D0C2")
+		var style := UI_STYLE.create_button_style(palette[state], border, 28)
+		style.content_margin_left = 12.0
+		style.content_margin_right = 12.0
+		style.content_margin_top = 8.0
+		style.content_margin_bottom = 8.0
+		hint_button.add_theme_stylebox_override(state, style)
+	hint_button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.45))
+
+
 func _can_use_hint() -> bool:
 	return (
 		not current_level.is_empty()
@@ -775,9 +802,11 @@ func _can_use_hint() -> bool:
 
 
 func _refresh_hint_button() -> void:
-	hint_bar.visible = hint_controller.feature_enabled()
-	hint_button.visible = hint_bar.visible
-	hint_button.text = "Hint (%d)" % hint_controller.remaining_hints()
+	hint_button.visible = hint_controller.feature_enabled()
+	var remaining: int = hint_controller.remaining_hints()
+	hint_button.text = str(remaining)
+	hint_button.tooltip_text = "Hint: %d remaining" % remaining
+	hint_button.accessibility_name = hint_button.tooltip_text
 	hint_button.disabled = not _can_use_hint() or not hint_controller.can_request_hint()
 
 

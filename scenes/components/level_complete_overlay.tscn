@@ -40,6 +40,14 @@ text = "You found all 4 objects!"
 layout_mode = 2
 text = "Level completed"
 
+[node name="RewardMessage" type="Label" parent="CenterContainer/CompletionPanel/Content"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+autowrap_mode = 3
+horizontal_alignment = 1
+text = ""
+
 [node name="ButtonSpacer" type="Control" parent="CenterContainer/CompletionPanel/Content" unique_id=164460875]
 layout_mode = 2
 

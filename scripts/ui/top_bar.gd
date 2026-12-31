@@ -27,9 +27,15 @@ func _configure_layout() -> void:
 	level_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	level_info.add_theme_constant_override("separation", 2)
 
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# LevelInfo already expands. A second expanding spacer would compete
+	# with longer titles and push the compact hint control off-screen.
+	spacer.hide()
+	level_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+	level_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	level_title.clip_text = true
 
-	progress_info.custom_minimum_size.x = 360
+	progress_info.custom_minimum_size.x = 300
 	progress_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	progress_info.add_theme_constant_override("separation", 6)
 

@@ -38,6 +38,7 @@ func populate_categories() -> void:
 		var level_count: int = LevelManager.get_level_count(category_id, true)
 		var card = CATEGORY_CARD_SCENE.instantiate()
 		card.completed_count = ProgressManager.completed_count(category_id)
+		card.trophy_earned = ProgressManager.has_world_trophy(category_id)
 		card.configure(category, level_count)
 		card.category_selected.connect(_on_category_selected)
 		category_list.add_child(card)
