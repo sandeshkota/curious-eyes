@@ -22,70 +22,198 @@ var maximum_touch_padding: float = 24.0
 var play_area: Control
 var target_layer: Node2D
 
-var input_enabled: bool = true
+const CONFIG = preload("res://resources/game_config.tres")
+
+var zoom_controller: RefCounted
+var input_enabled: bool = true:
+	set(value):
+		input_enabled = value
+		if not value:
+			cancel_gesture()
+
+var _touches: Dictionary = {}
+var _observed_touches: Dictionary = {}
+var _touch_origin := Vector2.ZERO
+var _touch_gesture := false
+var _mouse_active := false
+var _mouse_drag := false
+var _mouse_origin := Vector2.ZERO
+var _mouse_last := Vector2.ZERO
 
 
-func configure(
-	area: Control,
-	layer: Node2D
-) -> void:
+func configure(area: Control, layer: Node2D, zoom: RefCounted = null) -> void:
 	play_area = area
 	target_layer = layer
+	zoom_controller = zoom
+	cancel_gesture()
+
+
+func cancel_gesture() -> void:
+	_touches.clear()
+	_observed_touches.clear()
+	_touch_gesture = false
+	_mouse_active = false
+	_mouse_drag = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		cancel_gesture()
+
+
+# Start gameplay gestures only after GUI controls have had a chance to
+# consume input. Once captured, receive motion/releases even over the HUD.
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_observed_touches[event.index] = true
+		else:
+			_observed_touches.erase(event.index)
+	if not _ready_for_input():
+		return
+	if event is InputEventScreenTouch and not _touches.is_empty():
+		if event.pressed or _touches.has(event.index):
+			_handle_event(event)
+	elif event is InputEventScreenDrag and _touches.has(event.index):
+		_handle_event(event)
+	elif _mouse_active and (event is InputEventMouseMotion or event is InputEventMouseButton):
+		_handle_event(event)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not input_enabled:
-		return
+	if _ready_for_input():
+		_handle_event(event)
 
-	if not is_instance_valid(play_area):
-		return
 
-	if not is_instance_valid(target_layer):
-		return
+func _ready_for_input() -> bool:
+	return input_enabled and is_instance_valid(play_area) and is_instance_valid(target_layer)
 
-	var tap_position: Vector2
-	var is_touch: bool = false
 
+func _slop_exceeded(origin: Vector2, position: Vector2) -> bool:
+	var transform := get_viewport().get_final_transform()
+	var threshold := clampf(float(CONFIG.gesture_tap_slop_px), 4.0, 40.0)
+	return (transform * origin).distance_to(transform * position) > threshold
+
+
+func _handle_event(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
-		if not event.pressed:
-			return
-
-		tap_position = event.position
-		is_touch = true
-
+		_handle_touch(event)
+	elif event is InputEventScreenDrag:
+		_handle_touch_drag(event)
 	elif event is InputEventMouseButton:
-		if event.button_index != MOUSE_BUTTON_LEFT:
-			return
+		if event.device != InputEvent.DEVICE_ID_EMULATION and _touches.is_empty() and _observed_touches.is_empty():
+			_handle_mouse_button(event)
+	elif event is InputEventMouseMotion:
+		if _mouse_active and event.device != InputEvent.DEVICE_ID_EMULATION:
+			_handle_mouse_drag(event.position)
+	elif event is InputEventMagnifyGesture:
+		if _is_inside_play_area(event.position):
+			_touch_gesture = true
+			_mouse_drag = true
+			if zoom_controller != null and _touches.size() < 2:
+				zoom_controller.zoom_by(event.factor, event.position, event.position)
+			_consume()
 
-		if not event.pressed:
-			return
 
-		if event.device == InputEvent.DEVICE_ID_EMULATION:
-			return
+func _handle_touch(event: InputEventScreenTouch) -> void:
+	if event.pressed:
+		if _touches.is_empty():
+			if not _is_inside_play_area(event.position):
+				return
+			_touch_origin = event.position
+			_touch_gesture = _observed_touches.size() > 1
+			_mouse_active = false
+		else:
+			_touch_gesture = true
+		_touches[event.index] = event.position
+		_consume()
+		return
+	if not _touches.has(event.index):
+		return
+	var was_tap := _touches.size() == 1 and not _touch_gesture and not event.canceled and not _slop_exceeded(_touch_origin, event.position)
+	_touches.erase(event.index)
+	if _touches.is_empty():
+		_touch_gesture = false
+	_consume()
+	if was_tap and _is_inside_play_area(event.position):
+		_resolve_tap(event.position, true)
 
-		tap_position = event.position
 
+func _handle_touch_drag(event: InputEventScreenDrag) -> void:
+	if not _touches.has(event.index):
+		return
+	var last: Vector2 = _touches[event.index]
+	if _touches.size() == 2:
+		var indices: Array = _touches.keys()
+		var other_index: int = indices[1] if indices[0] == event.index else indices[0]
+		var other: Vector2 = _touches[other_index]
+		var previous_distance := last.distance_to(other)
+		var next_distance := event.position.distance_to(other)
+		_touch_gesture = true
+		if zoom_controller != null and previous_distance > 1.0 and next_distance > 1.0:
+			zoom_controller.zoom_by(next_distance / previous_distance, (last + other) / 2.0, (event.position + other) / 2.0)
+	elif _touches.size() == 1:
+		if _slop_exceeded(_touch_origin, event.position):
+			_touch_gesture = true
+		if _touch_gesture and zoom_controller != null:
+			zoom_controller.pan(last, event.position)
 	else:
-		return
+		_touch_gesture = true
+	_touches[event.index] = event.position
+	_consume()
 
-	if not _is_inside_play_area(tap_position):
-		return
 
+func _handle_mouse_button(event: InputEventMouseButton) -> void:
+	if event.button_index == MOUSE_BUTTON_WHEEL_UP or event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		if event.pressed and _is_inside_play_area(event.position):
+			_mouse_drag = true
+			if zoom_controller != null:
+				var factor: float = zoom_controller.zoom_step()
+				if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+					factor = 1.0 / factor
+				zoom_controller.zoom_by(factor, event.position, event.position)
+			_consume()
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	if event.pressed:
+		if not _is_inside_play_area(event.position):
+			return
+		_mouse_active = true
+		_mouse_drag = false
+		_mouse_origin = event.position
+		_mouse_last = event.position
+		_consume()
+	elif _mouse_active:
+		var was_tap := not _mouse_drag and not event.canceled and not _slop_exceeded(_mouse_origin, event.position)
+		_mouse_active = false
+		_consume()
+		if was_tap and _is_inside_play_area(event.position):
+			_resolve_tap(event.position, false)
+
+
+func _handle_mouse_drag(position: Vector2) -> void:
+	if _slop_exceeded(_mouse_origin, position):
+		_mouse_drag = true
+	if _mouse_drag and zoom_controller != null:
+		zoom_controller.pan(_mouse_last, position)
+	_mouse_last = position
+	_consume()
+
+
+func _consume() -> void:
+	get_viewport().set_input_as_handled()
+
+
+func _resolve_tap(tap_position: Vector2, is_touch: bool) -> void:
 	var target = _find_exact_target(tap_position)
-
-	if target == null and adaptive_touch_enabled:
-		if is_touch or enable_mouse_tolerance:
-			target = _find_adaptive_target(tap_position)
-	
+	if target == null and adaptive_touch_enabled and (is_touch or enable_mouse_tolerance):
+		target = _find_adaptive_target(tap_position)
 	var selected_id: String = ""
-
 	if target != null:
 		selected_id = str(target.object_id)
 		target.find_object()
-
 	tap_processed.emit(tap_position, selected_id)
-
-	get_viewport().set_input_as_handled()
 
 
 func _is_inside_play_area(

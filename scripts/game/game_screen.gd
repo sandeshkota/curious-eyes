@@ -10,6 +10,7 @@ const LEVEL_LOADER = preload(
 )
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 
 enum CompletionState {
 	IN_PROGRESS,
@@ -46,12 +47,19 @@ var scene_size: Vector2 = DEFAULT_SCENE_SIZE
 var is_level_completed: bool = false
 var level_session_id: int = 0
 var completion_state: CompletionState = CompletionState.IN_PROGRESS
+var scene_zoom = SCENE_ZOOM.new()
+var zoom_bar: HBoxContainer
+var zoom_in_button: Button
+var zoom_out_button: Button
+var zoom_reset_button: Button
 var _exit_pending: bool = false
 var _exit_input_was_enabled: bool = false
 	
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
 	_configure_exit_controls()
+	scene_zoom.configure(play_area, scene_content)
+	_configure_zoom_controls()
 	_configure_hint_button()
 	hint_button.pressed.connect(_on_hint_pressed)
 	hint_controller.state_changed.connect(_refresh_hint_button)
@@ -70,7 +78,8 @@ func _ready() -> void:
 
 	target_input_controller.configure(
 		play_area,
-		target_layer
+		target_layer,
+		scene_zoom
 	)
 
 	hitbox_debug_overlay.configure(
@@ -87,6 +96,7 @@ func _ready() -> void:
 	)
 
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 
 	error_overlay.retry_requested.connect(
 		_on_retry_requested
@@ -161,6 +171,7 @@ func load_level(
 	# Enable gameplay.
 
 	target_input_controller.input_enabled = true
+	_refresh_zoom_controls()
 	hint_controller.reset_session(current_level)
 
 	#print("Level loaded: ", current_level["name"])
@@ -194,25 +205,82 @@ func create_target(data: Dictionary) -> void:
 
 
 func _fit_scene() -> void:
-	if play_area.size.x <= 0 or play_area.size.y <= 0:
+	scene_zoom.fit(scene_size)
+
+
+# Compact controls above the target tray, never floating over hidden objects.
+func _configure_zoom_controls() -> void:
+	zoom_bar = HBoxContainer.new()
+	zoom_bar.name = "ZoomBar"
+	zoom_bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	zoom_bar.add_theme_constant_override("separation", 12)
+	zoom_bar.mouse_filter = Control.MOUSE_FILTER_STOP
+	var layout := $MainLayout
+	layout.add_child(zoom_bar)
+	layout.move_child(zoom_bar, target_tray.get_index())
+	zoom_out_button = _create_zoom_button("−", "Zoom out")
+	zoom_reset_button = _create_zoom_button("100%", "Reset zoom")
+	zoom_in_button = _create_zoom_button("+", "Zoom in")
+	zoom_out_button.pressed.connect(func(): _zoom_from_center(false))
+	zoom_in_button.pressed.connect(func(): _zoom_from_center(true))
+	zoom_reset_button.pressed.connect(func():
+		if _can_use_zoom():
+			target_input_controller.cancel_gesture()
+			scene_zoom.reset_zoom()
+	)
+	scene_zoom.view_changed.connect(_on_zoom_view_changed)
+	_refresh_zoom_controls()
+
+
+func _create_zoom_button(text: String, description: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.accessibility_name = description
+	button.tooltip_text = description
+	button.custom_minimum_size = Vector2(104, 88)
+	button.add_theme_font_size_override("font_size", 34)
+	UI_STYLE.apply_secondary_button(button)
+	for style_name in ["normal", "hover", "pressed", "disabled"]:
+		var style := button.get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
+		style.content_margin_left = 16
+		style.content_margin_right = 16
+		style.content_margin_top = 8
+		style.content_margin_bottom = 8
+		button.add_theme_stylebox_override(style_name, style)
+	zoom_bar.add_child(button)
+	return button
+
+
+func _can_use_zoom() -> bool:
+	return scene_zoom.enabled() and not current_level.is_empty() and target_input_controller.input_enabled and (
+		not _exit_pending and not exit_confirmation.visible and not error_overlay.visible and not is_level_completed
+	)
+
+
+func _zoom_from_center(increase: bool) -> void:
+	if not _can_use_zoom():
 		return
+	target_input_controller.cancel_gesture()
+	var anchor: Vector2 = scene_zoom.center_in_viewport()
+	var factor: float = scene_zoom.zoom_step()
+	scene_zoom.zoom_by(factor if increase else 1.0 / factor, anchor, anchor)
 
-	if scene_size.x <= 0 or scene_size.y <= 0:
+
+func _on_zoom_view_changed() -> void:
+	# The visible artwork changed, so an old tap marker must not linger.
+	tap_feedback_controller.clear_feedback()
+	_refresh_zoom_controls()
+
+
+func _refresh_zoom_controls() -> void:
+	if not is_instance_valid(zoom_bar):
 		return
-
-	var scale_x := play_area.size.x / scene_size.x
-	var scale_y := play_area.size.y / scene_size.y
-
-	var scale_factor := minf(scale_x, scale_y)
-
-	scene_content.scale = Vector2.ONE * scale_factor
-
-	var scaled_size := scene_size * scale_factor
-
-	scene_content.position = (
-		play_area.size - scaled_size
-	) / 2.0
-
+	zoom_bar.visible = scene_zoom.enabled()
+	var active := _can_use_zoom()
+	zoom_out_button.disabled = not active or scene_zoom.zoom_factor <= 1.0001
+	zoom_in_button.disabled = not active or scene_zoom.zoom_factor >= scene_zoom.maximum_zoom() - 0.0001
+	zoom_reset_button.disabled = not active or scene_zoom.zoom_factor <= 1.0001
+	zoom_reset_button.text = "%d%%" % roundi(scene_zoom.zoom_factor * 100.0)
 
 
 func _on_object_found(object_id: String) -> void:
@@ -315,6 +383,7 @@ func _complete_level() -> void:
 	completion_state = _determine_completion_state()
 
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 
 	var completed_session := level_session_id
 
@@ -459,9 +528,11 @@ func _reset_gameplay_state() -> void:
 	# Disable gameplay input.
 
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 
-	# Reset progress.
+	# Reset progress and scene view.
 
+	scene_zoom.reset_zoom()
 	found_objects.clear()
 	total_targets = 0
 	is_level_completed = false
@@ -490,6 +561,7 @@ func _show_loading_error() -> void:
 	tap_feedback_controller.clear_feedback()
 
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 	hint_controller.clear_hint()
 	_refresh_hint_button()
 
@@ -671,6 +743,7 @@ func _on_back_pressed() -> void:
 
 	_exit_input_was_enabled = target_input_controller.input_enabled
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 	tap_feedback_controller.clear_feedback()
 	hint_controller.clear_hint()
 	_refresh_hint_button()
@@ -702,6 +775,7 @@ func _on_exit_stay_pressed() -> void:
 	)
 	_exit_input_was_enabled = false
 	_refresh_hint_button()
+	_refresh_zoom_controls()
 	back_button.grab_focus()
 
 
@@ -723,6 +797,7 @@ func _leave_game() -> void:
 	exit_stay_button.disabled = true
 	exit_leave_button.disabled = true
 	target_input_controller.input_enabled = false
+	_refresh_zoom_controls()
 
 	var accepted: bool = false
 	if NavigationManager.can_go_back():
@@ -813,7 +888,15 @@ func _refresh_hint_button() -> void:
 func _on_hint_pressed() -> void:
 	if not _can_use_hint():
 		return
-	hint_controller.request_hint(target_objects, found_objects)
+	if hint_controller.request_hint(target_objects, found_objects) and scene_zoom.zoom_factor > 1.0:
+		# A hint can select an object outside the current zoomed viewport.
+		# Recenter if needed without spending another hint or changing zoom.
+		var target = target_objects.get(hint_controller.active_target_id)
+		if is_instance_valid(target):
+			var center: Vector2 = target.get_global_transform_with_canvas().origin
+			var bounds: Rect2 = hint_controller.get_highlight_bounds()
+			if not Rect2(Vector2.ZERO, play_area.size).encloses(bounds):
+				scene_zoom.pan(center, scene_zoom.center_in_viewport())
 	_refresh_hint_button()
 
 

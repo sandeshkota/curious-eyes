@@ -1,8 +1,19 @@
 extends Control
+
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const DANGER_COLOR = Color("#9C4D43")
 var toggles: Dictionary = {}
 var status: Label
 var back: Button
+var restore_defaults_button: Button
+var reset_progress_button: Button
+var reset_confirmation: Control
+var reset_cancel_button: Button
+var reset_confirm_button: Button
+var reset_message: Label
+var _reset_panel: PanelContainer
+var _reset_in_progress: bool = false
+
 
 func _ready() -> void:
 	var bg := ColorRect.new()
@@ -16,85 +27,258 @@ func _ready() -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		margin.add_theme_constant_override("margin_" + side, 40)
 	var layout := VBoxContainer.new()
-	layout.add_theme_constant_override("separation", 24)
+	layout.name = "SettingsLayout"
+	layout.add_theme_constant_override("separation", 20)
 	margin.add_child(layout)
-	back = Button.new()
-	back.text = "Back"
-	back.custom_minimum_size.y = 88
-	back.add_theme_font_size_override("font_size", 34)
-	UI_STYLE.apply_secondary_button(back)
-	layout.add_child(back)
-	back.pressed.connect(_go_back)
-	var heading := Label.new()
-	heading.text = "Settings"
-	heading.add_theme_font_size_override("font_size", 64)
-	heading.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	var heading := _label("Settings", 60)
 	layout.add_child(heading)
+
 	var scroll := ScrollContainer.new()
+	scroll.name = "OptionsScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	layout.add_child(scroll)
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 24)
+	content.add_theme_constant_override("separation", 18)
 	scroll.add_child(content)
+
+	content.add_child(_label("Gameplay", 34))
 	_add_toggle(content, "tap_feedback", "Tap feedback", "Show gentle ripples when tapping objects.")
 	_add_toggle(content, "adaptive_touch", "Touch assistance", "Make small objects easier to select on touchscreens.")
+	content.add_child(_label("Audio", 34))
 	_add_toggle(content, "music", "Music", "Preference saved for the upcoming audio feature.")
 	_add_toggle(content, "sound_effects", "Sound effects", "Preference saved for the upcoming audio feature.")
-	var reset := Button.new()
-	reset.text = "Restore default settings"
-	reset.custom_minimum_size.y = 100
-	reset.add_theme_font_size_override("font_size", 32)
-	UI_STYLE.apply_secondary_button(reset)
-	content.add_child(reset)
-	reset.pressed.connect(_reset)
-	status = Label.new()
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_theme_font_size_override("font_size", 28)
-	status.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
-	content.add_child(status)
+	content.add_child(_label("Saved data", 34))
+	restore_defaults_button = _action_button("Restore default settings")
+	content.add_child(restore_defaults_button)
+	restore_defaults_button.pressed.connect(_reset)
+	reset_progress_button = _action_button("Reset all progress")
+	_style_danger(reset_progress_button)
+	content.add_child(reset_progress_button)
+	content.add_child(_label("Clear completed levels and earned rewards. Your settings stay the same.", 28, true))
+	reset_progress_button.pressed.connect(_request_progress_reset)
+
+	status = _label("", 28, true)
+	status.name = "SettingsStatus"
+	status.visible = false
+	layout.add_child(status)
+
+	# A dedicated footer stays visible below the scrollable options.
+	back = _action_button("Back")
+	back.custom_minimum_size.y = 96
+	layout.add_child(back)
+	back.pressed.connect(_go_back)
+
+	_build_reset_confirmation()
 	SettingsManager.settings_changed.connect(_refresh)
 	_refresh()
-	status.text = SettingsManager.last_error
+	_set_status(SettingsManager.last_error)
+
+
+func _label(text: String, font_size: int, secondary: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY if secondary else UI_STYLE.TEXT_PRIMARY)
+	return label
+
+
+func _action_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size.y = 104
+	button.add_theme_font_size_override("font_size", 32)
+	UI_STYLE.apply_secondary_button(button)
+	return button
+
 
 func _add_toggle(parent: VBoxContainer, key: String, title: String, description: String) -> void:
-	var button := CheckButton.new()
-	button.text = title
-	button.custom_minimum_size.y = 100
+	var card := PanelContainer.new()
+	var style := UI_STYLE.create_button_style(Color("#FFFCF4"), Color("#DED7CA"), 24)
+	style.content_margin_top = 20
+	style.content_margin_bottom = 20
+	style.content_margin_left = 24
+	style.content_margin_right = 24
+	card.add_theme_stylebox_override("panel", style)
+	parent.add_child(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	card.add_child(row)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.add_theme_constant_override("separation", 6)
+	words.add_child(_label(title, 36))
+	words.add_child(_label(description, 28, true))
+	row.add_child(words)
+	var button := Button.new()
+	button.toggle_mode = true
+	button.custom_minimum_size = Vector2(218, 112)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	button.add_theme_font_size_override("font_size", 36)
-	for state in ["font_color", "font_pressed_color", "font_hover_color", "font_focus_color"]:
-		button.add_theme_color_override(state, UI_STYLE.TEXT_PRIMARY)
-	parent.add_child(button)
+	button.accessibility_name = title
+	button.tooltip_text = title
+	row.add_child(button)
 	toggles[key] = button
 	button.toggled.connect(_changed.bind(key))
-	var label := Label.new()
-	label.text = description
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.add_theme_font_size_override("font_size", 28)
-	label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
-	parent.add_child(label)
+
+
+func _style_toggle(button: Button, active: bool) -> void:
+	# Large pill with an explicit state label, not a tiny CheckButton icon.
+	if active:
+		UI_STYLE.apply_primary_button(button)
+	else:
+		UI_STYLE.apply_secondary_button(button)
+	button.text = "ON" if active else "OFF"
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var background: Color = UI_STYLE.PRIMARY if active else Color("#E5E0D5")
+		if state == "hover" or state == "hover_pressed":
+			background = UI_STYLE.PRIMARY_HOVER if active else Color("#EEE9DF")
+		elif state == "pressed":
+			background = UI_STYLE.PRIMARY_PRESSED if active else Color("#D8D1C3")
+		elif state == "disabled":
+			background = UI_STYLE.DISABLED_BACKGROUND
+		var border: Color = UI_STYLE.PRIMARY_PRESSED if active else Color("#BFB6A7")
+		button.add_theme_stylebox_override(state, UI_STYLE.create_button_style(background, border, 56))
+	button.add_theme_stylebox_override("focus", UI_STYLE.create_focus_style())
+
+
+func _style_danger(button: Button) -> void:
+	for state in ["normal", "hover", "pressed"]:
+		var background := Color("#F6E5DE") if state == "normal" else Color("#EDD6CB")
+		button.add_theme_stylebox_override(state, UI_STYLE.create_button_style(background, Color("#C58C7C"), 28))
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, DANGER_COLOR)
+
 
 func _refresh() -> void:
 	for key in toggles:
-		toggles[key].set_pressed_no_signal(SettingsManager.enabled(key))
+		var active: bool = SettingsManager.enabled(key)
+		toggles[key].set_pressed_no_signal(active)
+		_style_toggle(toggles[key], active)
+
+
+func _set_status(message: String) -> void:
+	status.text = message
+	status.visible = not message.is_empty()
+
 
 func _changed(value: bool, key: String) -> void:
+	if reset_confirmation.visible:
+		_refresh()
+		return
 	if SettingsManager.set_preference(key, value):
-		status.text = "Settings saved."
+		_set_status("Settings saved.")
 	else:
 		_refresh()
-		status.text = SettingsManager.last_error
+		_set_status(SettingsManager.last_error)
+
 
 func _reset() -> void:
+	if reset_confirmation.visible:
+		return
 	if SettingsManager.reset_defaults():
-		status.text = "Default settings restored."
+		_set_status("Default settings restored.")
 	else:
-		status.text = SettingsManager.last_error
+		_set_status(SettingsManager.last_error)
+
+
+func _build_reset_confirmation() -> void:
+	reset_confirmation = Control.new()
+	reset_confirmation.name = "ResetProgressConfirmation"
+	reset_confirmation.z_index = 30
+	reset_confirmation.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(reset_confirmation)
+	reset_confirmation.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var dim := ColorRect.new()
+	dim.color = Color(0.17, 0.16, 0.14, 0.48)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	reset_confirmation.add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	reset_confirmation.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_reset_panel = PanelContainer.new()
+	_reset_panel.add_theme_stylebox_override("panel", UI_STYLE.create_button_style(Color("#FFFCF4"), Color("#D8D0C2"), 28))
+	center.add_child(_reset_panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 24)
+	_reset_panel.add_child(content)
+	var title := _label("Reset all progress?", 46)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	content.add_child(title)
+	reset_message = _label("", 32, true)
+	content.add_child(reset_message)
+	reset_cancel_button = _action_button("Cancel")
+	UI_STYLE.apply_primary_button(reset_cancel_button)
+	content.add_child(reset_cancel_button)
+	reset_cancel_button.pressed.connect(_cancel_progress_reset)
+	reset_confirm_button = _action_button("Reset progress")
+	_style_danger(reset_confirm_button)
+	content.add_child(reset_confirm_button)
+	reset_confirm_button.pressed.connect(_confirm_progress_reset)
+	resized.connect(_fit_reset_panel)
+	_fit_reset_panel()
+	reset_confirmation.hide()
+
+
+func _fit_reset_panel() -> void:
+	_reset_panel.custom_minimum_size.x = clampf(size.x - 80.0, 280.0, 800.0)
+
+
+func _set_options_disabled(disabled: bool) -> void:
+	for key in toggles:
+		toggles[key].disabled = disabled
+	back.disabled = disabled
+	restore_defaults_button.disabled = disabled
+	reset_progress_button.disabled = disabled
+
+
+func _request_progress_reset() -> void:
+	if _reset_in_progress or reset_confirmation.visible or NavigationManager.is_navigating():
+		return
+	reset_message.text = "All completed levels, stars, trophies and achievements will be cleared. Your settings will stay the same. This cannot be undone."
+	_set_options_disabled(true)
+	reset_confirmation.show()
+	reset_cancel_button.grab_focus()
+
+
+func _cancel_progress_reset() -> void:
+	if _reset_in_progress or not reset_confirmation.visible:
+		return
+	reset_confirmation.hide()
+	_set_options_disabled(false)
+	reset_progress_button.grab_focus()
+
+
+func _confirm_progress_reset() -> void:
+	if _reset_in_progress or not reset_confirmation.visible:
+		return
+	_reset_in_progress = true
+	reset_confirm_button.disabled = true
+	reset_cancel_button.disabled = true
+	var success: bool = ProgressManager.reset_progress()
+	_reset_in_progress = false
+	reset_confirm_button.disabled = false
+	reset_cancel_button.disabled = false
+	if success:
+		_cancel_progress_reset()
+		_set_status("All progress and rewards cleared.")
+	else:
+		reset_message.text = "Couldn't reset progress. Your current progress has been kept. Please try again."
+		reset_cancel_button.grab_focus()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if reset_confirmation.visible and event.is_action_pressed("ui_cancel"):
+		_cancel_progress_reset()
+		get_viewport().set_input_as_handled()
+
 
 func _go_back() -> void:
-	if NavigationManager.is_navigating():
+	if reset_confirmation.visible or NavigationManager.is_navigating():
 		return
 	var accepted: bool = NavigationManager.go_back() if NavigationManager.can_go_back() else NavigationManager.navigate_to_root(NavigationManager.SCREEN_HOME)
 	if not accepted:
-		status.text = "Couldn't return home. Try again!"
+		_set_status("Couldn't return home. Try again!")

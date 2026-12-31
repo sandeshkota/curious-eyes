@@ -123,6 +123,8 @@ func _run() -> void:
 	tap.pressed = true
 	tap.position = game.target_objects["egg_01"].get_global_transform_with_canvas().origin
 	game.target_input_controller._unhandled_input(tap)
+	tap.pressed = false
+	game.target_input_controller._unhandled_input(tap)
 	_check(game.found_objects.has("egg_01") and not hint.is_hint_active(), "Finding indicated object clears hint")
 	_check(not game.hint_button.disabled and hint.remaining_hints() == 1, "Finding hinted object does not refund budget")
 	game.hint_button.pressed.emit()

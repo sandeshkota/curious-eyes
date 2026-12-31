@@ -29,6 +29,13 @@ class TinyTarget extends Node2D:
 		is_found = true
 
 
+func _send_click(controller: Node, event: InputEvent) -> void:
+	controller._unhandled_input(event)
+	var release = event.duplicate()
+	release.pressed = false
+	controller._unhandled_input(release)
+
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -153,7 +160,7 @@ func _run() -> void:
 	mouse.button_index = MOUSE_BUTTON_LEFT
 	mouse.pressed = true
 	mouse.position = center
-	input._unhandled_input(mouse)
+	_send_click(input, mouse)
 	_check(target.is_found and events == ["tiny_target"] and feedback._correct, "Exact mouse hit reports correct feedback")
 	target.is_found = false
 	var polygon := target.get_hitbox_screen_polygon()
@@ -162,18 +169,18 @@ func _run() -> void:
 	touch.pressed = true
 	touch.position = root.get_final_transform().affine_inverse() * screen_point
 	_check(not target.contains_point(touch.position), "Adaptive fixture tap is outside exact hitbox")
-	input._unhandled_input(touch)
+	_send_click(input, touch)
 	_check(target.is_found and events.size() == 2 and events.back() == "tiny_target" and feedback._correct, "Adaptive touch hit reports correct feedback")
 	mouse.position = area.get_global_transform_with_canvas() * Vector2(250, 250)
-	input._unhandled_input(mouse)
+	_send_click(input, mouse)
 	_check(events.size() == 3 and events.back() == "" and not feedback._correct, "Miss reports incorrect feedback")
 	feedback.clear_feedback()
 	mouse.position = area.get_global_transform_with_canvas() * Vector2(-5, -5)
-	input._unhandled_input(mouse)
+	_send_click(input, mouse)
 	_check(events.size() == 3 and not feedback.is_feedback_active(), "Outside play area ignored")
 	mouse.position = center
 	input.input_enabled = false
-	input._unhandled_input(mouse)
+	_send_click(input, mouse)
 	_check(events.size() == 3 and not feedback.is_feedback_active(), "Disabled gameplay input ignored")
 	input.queue_free()
 	area.queue_free()

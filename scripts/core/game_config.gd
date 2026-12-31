@@ -43,3 +43,10 @@ extends Resource
 @export_group("Rewards")
 @export var rewards_enabled: bool = true
 @export var reward_completion_summary_enabled: bool = true
+
+
+@export_group("Scene Zoom")
+@export var scene_zoom_enabled: bool = true
+@export_range(1.0, 5.0, 0.25) var scene_zoom_max: float = 3.0
+@export_range(1.05, 2.0, 0.05) var scene_zoom_step: float = 1.25
+@export_range(4.0, 40.0, 1.0) var gesture_tap_slop_px: float = 12.0

@@ -233,3 +233,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
 		if bool(CONFIG.get("automatic_progress_save")):
 			flush_progress()
+
+
+# Only the explicit confirmed settings action calls this. Keep the in-memory
+# snapshot untouched until the primary and recovery saves are durably cleared.
+func reset_progress() -> bool:
+	if not SaveManager.reset_progress():
+		return false
+	completed.clear()
+	earned_worlds.clear()
+	earned_badges.clear()
+	dirty = false
+	LevelManager.select_first_available_level()
+	progress_changed.emit()
+	return true

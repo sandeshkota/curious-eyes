@@ -87,3 +87,54 @@ func _fail(message: String) -> bool:
 	last_error = message
 	push_warning(message)
 	return false
+
+
+# Explicit reset is deliberately distinct from save_progress(): its recovery
+# generation must be empty too, so old progress cannot be recovered later.
+func reset_progress() -> bool:
+	last_error = ""
+	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": []})
+	var primary_stage := save_path + ".reset.tmp"
+	var backup_stage := save_path + ".reset.bak.tmp"
+	var backup_path := save_path + ".bak"
+	var rollback := save_path + ".reset.rollback"
+	var had_backup := FileAccess.file_exists(backup_path)
+
+	# Stage and validate both generations before changing either live file.
+	for stage in [primary_stage, backup_stage]:
+		var file := FileAccess.open(stage, FileAccess.WRITE)
+		if file == null:
+			_cleanup_reset_stages([primary_stage, backup_stage, rollback])
+			return _fail("Unable to prepare progress reset")
+		file.store_string(empty)
+		file.flush()
+		var error := file.get_error()
+		file.close()
+		if error != OK or _read(stage) == null:
+			_cleanup_reset_stages([primary_stage, backup_stage, rollback])
+			return _fail("Unable to prepare valid empty progress")
+
+	if had_backup and DirAccess.copy_absolute(backup_path, rollback) != OK:
+		_cleanup_reset_stages([primary_stage, backup_stage, rollback])
+		return _fail("Unable to protect progress backup during reset")
+	if DirAccess.rename_absolute(backup_stage, backup_path) != OK:
+		_cleanup_reset_stages([primary_stage, backup_stage, rollback])
+		return _fail("Unable to reset progress backup")
+	if DirAccess.rename_absolute(primary_stage, save_path) != OK:
+		# Primary was not replaced; restore its previous recovery generation.
+		var restore_error: Error = DirAccess.rename_absolute(rollback, backup_path) if had_backup else DirAccess.remove_absolute(backup_path)
+		_cleanup_reset_stages([primary_stage, backup_stage])
+		if restore_error != OK:
+			return _fail("Unable to reset progress; backup recovery requires attention")
+		_cleanup_reset_stages([rollback])
+		return _fail("Unable to reset progress file")
+
+	_cleanup_reset_stages([primary_stage, backup_stage, rollback, save_path + ".tmp"])
+	recovered_backup = false
+	return true
+
+
+func _cleanup_reset_stages(paths: Array) -> void:
+	for path in paths:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
