@@ -4,6 +4,10 @@ extends Control
 signal replay_requested
 signal next_level_requested
 
+const TROPHY_TEXTURE = preload(
+	"res://assets/ui/trophy.svg"
+)
+
 @onready var dim_background: ColorRect = $DimBackground
 @onready var center_container: CenterContainer = $CenterContainer
 @onready var completion_panel: PanelContainer = $CenterContainer/CompletionPanel
@@ -20,14 +24,17 @@ signal next_level_requested
 
 var completion_tween: Tween
 var overlay_session_id: int = 0
+var original_stars_texture: Texture2D
 
 func _ready() -> void:
+	original_stars_texture = stars.texture
+	
 	_configure_layout()
 	_configure_styles()
 
 	replay_button.pressed.connect(_on_replay_pressed)
 	next_level_button.pressed.connect(_on_next_level_pressed)
-
+	
 	hide()
 
 
@@ -208,7 +215,9 @@ func show_completion(
 		Vector2.ONE,
 		0.30
 	).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
+	
+	next_level_button.disabled = not has_next_level
+	replay_button.disabled = false
 
 func _on_replay_pressed() -> void:
 	replay_button.disabled = true
@@ -217,18 +226,38 @@ func _on_replay_pressed() -> void:
 	replay_requested.emit()
 
 
+
+
 func _on_next_level_pressed() -> void:
+
+	if not visible:
+		return
+
+	if not next_level_button.visible:
+		return
+
 	if next_level_button.disabled:
 		return
 
-	replay_button.disabled = true
 	next_level_button.disabled = true
+	replay_button.disabled = true
 
 	next_level_requested.emit()
 
 
-func reset_overlay() -> void:
 
+func reset_overlay() -> void:
+	stars.texture = original_stars_texture
+	title_label.text = "Level Complete!"
+	
+	status_label.text = ""
+	status_label.hide()
+
+	next_level_button.show()
+	next_level_button.text = "Next Level"
+
+	replay_button.text = "Replay"
+	
 	overlay_session_id += 1
 
 	if completion_tween != null:
@@ -246,3 +275,44 @@ func reset_overlay() -> void:
 
 	$CenterContainer/CompletionPanel/Content/NextLevelButton.disabled = true
 	$CenterContainer/CompletionPanel/Content/ReplayButton.disabled = false
+	
+	
+
+func show_transition_error(
+	can_retry: bool = true
+) -> void:
+
+	status_label.text = \
+		"We couldn't open the next adventure. Let's try again!"
+
+	status_label.show()
+
+	next_level_button.text = \
+		"Try Again" if can_retry else "Next Level"
+
+	next_level_button.disabled = not can_retry
+
+	replay_button.disabled = false
+
+
+func show_category_completion(
+	category_name: String,
+	target_count: int
+) -> void:
+
+	show_completion(target_count, false)
+
+	stars.texture = TROPHY_TEXTURE
+
+	title_label.text = "World Complete!"
+
+	message_label.text = \
+		"Amazing work, explorer!"
+
+	status_label.text = category_name
+	status_label.show()
+
+	next_level_button.hide()
+
+	replay_button.text = "Replay Level"
+	replay_button.disabled = false

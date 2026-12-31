@@ -10,6 +10,12 @@ const LEVEL_LOADER = preload(
 )
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 
+enum CompletionState {
+	IN_PROGRESS,
+	LEVEL_COMPLETED,
+	CATEGORY_COMPLETED
+}
+
 @onready var play_area: Control = $MainLayout/PlayArea
 @onready var scene_content: Node2D = $MainLayout/PlayArea/SceneContent
 @onready var background_layer: Sprite2D = $MainLayout/PlayArea/SceneContent/BackgroundLayer
@@ -29,13 +35,17 @@ var total_targets: int = 0
 var scene_size: Vector2 = DEFAULT_SCENE_SIZE
 var is_level_completed: bool = false
 var level_session_id: int = 0
-
+var completion_state: CompletionState = CompletionState.IN_PROGRESS
+	
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
 	play_area.resized.connect(_fit_scene)
 
 	completion_overlay.replay_requested.connect(
 		_on_replay_requested
+	)
+	completion_overlay.next_level_requested.connect(
+		_on_next_level_requested
 	)
 
 	target_input_controller.configure(
@@ -260,17 +270,29 @@ func _load_background() -> void:
 	print("Background loaded: ", background_path)
 
 
+
+
 func _complete_level() -> void:
 
 	if is_level_completed:
 		return
 
 	is_level_completed = true
+
+	completion_state = _determine_completion_state()
+
 	target_input_controller.input_enabled = false
 
 	var completed_session := level_session_id
 
 	print("Level completed!")
+
+	if is_category_completed():
+
+		print(
+			"Category completed: ",
+			LevelManager.get_current_category_id()
+		)
 
 	await get_tree().create_timer(0.35).timeout
 
@@ -280,10 +302,28 @@ func _complete_level() -> void:
 	if not is_level_completed:
 		return
 
-	completion_overlay.show_completion(
-		total_targets,
-		false
-	)
+	if error_overlay.visible:
+		return
+
+	if is_category_completed():
+
+		var category: Dictionary = \
+			LevelManager.get_current_category()
+
+		var category_name: String = \
+			str(category.get("name", "Adventure"))
+
+		completion_overlay.show_category_completion(
+			category_name,
+			total_targets
+		)
+
+	else:
+
+		completion_overlay.show_completion(
+			total_targets,
+			LevelManager.has_next_level()
+		)
 
 
 func _on_replay_requested() -> void:
@@ -386,6 +426,7 @@ func _reset_gameplay_state() -> void:
 	found_objects.clear()
 	total_targets = 0
 	is_level_completed = false
+	completion_state = CompletionState.IN_PROGRESS
 
 	# Reset scene dimensions.
 
@@ -420,3 +461,136 @@ func _on_retry_requested() -> void:
 	print("Level loading retry requested")
 
 	_load_selected_level()
+
+
+func switch_level(
+	category_id: String,
+	level_id: String
+) -> bool:
+
+	var previous_category_id: String = \
+		LevelManager.get_current_category_id()
+
+	var previous_level_id: String = \
+		LevelManager.get_current_level_id()
+
+	if not LevelManager.select_level(
+		category_id,
+		level_id
+	):
+		push_error(
+			"Unable to select level: "
+			+ category_id
+			+ " / "
+			+ level_id
+		)
+		return false
+
+	var level_path: String = \
+		LevelManager.get_current_level_path()
+
+	if not load_level(level_path, level_id):
+
+		# Restore the previous selection.
+
+		if not previous_category_id.is_empty() \
+			and not previous_level_id.is_empty():
+
+			if not LevelManager.select_level(
+				previous_category_id,
+				previous_level_id
+			):
+				push_error(
+					"Unable to restore previous level selection"
+				)
+
+		return false
+
+	print(
+		"Level switched successfully: ",
+		category_id,
+		" / ",
+		level_id
+	)
+
+	return true
+
+
+
+func _on_next_level_requested() -> void:
+
+	if not is_level_completed:
+		return
+
+	if not completion_overlay.visible:
+		return
+
+	if error_overlay.visible:
+		return
+
+	var category_id: String = \
+		LevelManager.get_current_category_id()
+
+	var next_level: Dictionary = \
+		LevelManager.get_next_level()
+
+	if next_level.is_empty():
+
+		completion_overlay.show_completion(
+			total_targets,
+			false
+		)
+
+		return
+
+	var next_level_id: String = \
+		str(next_level.get("id", ""))
+
+	if next_level_id.is_empty():
+
+		push_error("Next level ID is empty")
+
+		completion_overlay.show_transition_error(
+			false
+		)
+
+		return
+
+	print(
+		"Next Level requested: ",
+		category_id,
+		" / ",
+		next_level_id
+	)
+
+	if not switch_level(
+		category_id,
+		next_level_id
+	):
+
+		push_error(
+			"Unable to transition to next level"
+		)
+
+		completion_overlay.show_transition_error(
+			LevelManager.has_next_level()
+		)
+
+
+func _determine_completion_state() -> CompletionState:
+
+	if LevelManager.is_last_level_in_category():
+		return CompletionState.CATEGORY_COMPLETED
+
+	return CompletionState.LEVEL_COMPLETED
+
+
+func is_category_completed() -> bool:
+
+	return completion_state == \
+		CompletionState.CATEGORY_COMPLETED
+
+
+func get_completion_state() -> CompletionState:
+
+	return completion_state
