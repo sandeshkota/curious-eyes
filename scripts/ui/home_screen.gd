@@ -45,6 +45,7 @@ func _ready() -> void:
 		_on_play_pressed
 	)
 	explore_button.pressed.connect(_on_explore_pressed)
+	settings_button.pressed.connect(_on_settings_pressed)
 
 	print("Home Screen initialized")
 
@@ -57,7 +58,7 @@ func _configure_buttons() -> void:
 
 	explore_button.disabled = false
 
-	settings_button.disabled = true
+	settings_button.disabled = false
 
 
 func _configure_footer() -> void:
@@ -213,4 +214,11 @@ func _on_explore_pressed() -> void:
 		status_label.text = \
 			"We couldn't open the worlds. Try again!"
 
+		status_label.show()
+
+func _on_settings_pressed() -> void:
+	if _is_starting_game or NavigationManager.is_navigating():
+		return
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_SETTINGS):
+		status_label.text = "Couldn't open settings. Try again!"
 		status_label.show()

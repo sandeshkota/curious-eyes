@@ -21,8 +21,10 @@ config/icon="res://icon.svg"
 
 LevelManager="*uid://dy5rbod1vhv7w"
 NavigationManager="*uid://brfbwk34sd2sb"
+
 SaveManager="*res://scripts/core/save_manager.gd"
 ProgressManager="*res://scripts/core/progress_manager.gd"
+SettingsManager="*res://scripts/core/settings_manager.gd"
 
 [display]
 

@@ -50,6 +50,8 @@ var _exit_input_was_enabled: bool = false
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
 	_configure_exit_controls()
+	_apply_player_preferences()
+	SettingsManager.settings_changed.connect(_apply_player_preferences)
 	play_area.resized.connect(_fit_scene)
 
 	completion_overlay.replay_requested.connect(
@@ -726,4 +728,10 @@ func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String)
 		return
 	if is_level_completed and selected_id.is_empty():
 		return
-	tap_feedback_controller.show_feedback(viewport_position, not selected_id.is_empty())
+	if SettingsManager.enabled("tap_feedback"):
+		tap_feedback_controller.show_feedback(viewport_position, not selected_id.is_empty())
+
+func _apply_player_preferences() -> void:
+	target_input_controller.adaptive_touch_enabled = SettingsManager.enabled("adaptive_touch")
+	if not SettingsManager.enabled("tap_feedback"):
+		tap_feedback_controller.clear_feedback()

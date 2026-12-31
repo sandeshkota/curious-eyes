@@ -181,8 +181,8 @@ func _test_button_configuration() -> void:
 	)
 
 	_check(
-		home.settings_button.disabled,
-		"Settings initially disabled"
+		not home.settings_button.disabled,
+		"Settings initially enabled"
 	)
 
 	_check(
