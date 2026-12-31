@@ -8,6 +8,9 @@ const DEFAULT_CONFIG = preload("res://resources/game_config.tres")
 const MAX_HINTS: int = 20
 @export var config: Resource = DEFAULT_CONFIG
 
+var reduced_motion: bool = false
+var clearer_clues: bool = false
+
 var hint_limit: int = 0
 var hints_used: int = 0
 var active_target_id: String = ""
@@ -162,7 +165,15 @@ func get_highlight_bounds() -> Rect2:
 	return _target_bounds(_active_target)
 
 
+func apply_comfort(reduce: bool, clearer: bool) -> void:
+	reduced_motion = reduce
+	clearer_clues = clearer
+	queue_redraw()
+
+
 func _current_alpha() -> float:
+	if reduced_motion:
+		return 1.0
 	var fade: float = clampf(config.hint_fade_duration, 0.0, _duration() / 2.0)
 	if fade <= 0.0:
 		return 1.0
@@ -188,4 +199,14 @@ func _draw() -> void:
 		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
 	var color: Color = config.hint_color
 	color.a *= _current_alpha()
-	draw_polyline(points, color, maxf(config.hint_border_width, 1.0), true)
+	var width: float = maxf(config.hint_border_width, 1.0)
+	if clearer_clues:
+		# Dark outer stroke and light inner stroke work over light and dark artwork.
+		var dark := Color("#40372C")
+		var light := Color("#FFF3CC")
+		dark.a *= _current_alpha()
+		light.a *= _current_alpha()
+		draw_polyline(points, dark, maxf(width + 6.0, 8.0), true)
+		draw_polyline(points, light, maxf(width, 3.0), true)
+	else:
+		draw_polyline(points, color, width, true)

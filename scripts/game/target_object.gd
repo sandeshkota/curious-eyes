@@ -11,6 +11,9 @@ const HITBOX_FACTORY = preload(
 @export var object_color: Color = Color("#E9A64B")
 @export var object_radius: float = 60.0
 
+var reduced_motion: bool = false
+var _found_tween: Tween
+
 var is_found: bool = false
 var hitbox_type: String = "circle"
 var hitbox_valid: bool = true
@@ -107,15 +110,28 @@ func find_object() -> void:
 	print("Object found: ", object_id)
 	object_found.emit(object_id)
 
-	var tween := create_tween()
-	tween.set_parallel(true)
+	if reduced_motion:
+		hide()
+		return
 
-	tween.tween_property(self, "modulate:a", 0.0, 0.25)
-	tween.tween_property(self, "scale", Vector2(0.8, 0.8), 0.25)
+	_found_tween = create_tween()
+	_found_tween.set_parallel(true)
+	_found_tween.tween_property(self, "modulate:a", 0.0, 0.25)
+	_found_tween.tween_property(self, "scale", Vector2(0.8, 0.8), 0.25)
+	_found_tween.finished.connect(_finish_discovery)
 
-	await tween.finished
 
+func _finish_discovery() -> void:
+	_found_tween = null
 	hide()
+
+
+func set_reduced_motion(reduce: bool) -> void:
+	reduced_motion = reduce
+	if reduce and is_found:
+		if _found_tween != null and _found_tween.is_valid():
+			_found_tween.kill()
+		_finish_discovery()
 
 
 func _configure_sprite(data: Dictionary) -> void:

@@ -89,6 +89,10 @@ func _run() -> void:
 	var zoom = game.scene_zoom
 	var input = game.target_input_controller
 	zoom.config = load("res://scripts/core/game_config.gd").new()
+	zoom.config.scene_zoom_buttons_visible = true
+	game._refresh_zoom_controls()
+	await process_frame
+	await process_frame
 	input.tap_processed.connect(func(_point: Vector2, id: String): events.append(id))
 	check(game.current_level.get("id") == "level_001", "Garden loaded")
 	check(is_equal_approx(zoom.zoom_factor, 1.0) and view_bounds_ok(), "Initial fit")

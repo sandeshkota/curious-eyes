@@ -42,13 +42,14 @@ func _ready() -> void:
 	intro.add_child(_label("Look closer. Discover more.", 32, true))
 	version_label = _label(APP_INFO.version_text(), 28, true)
 	intro.add_child(version_label)
-	intro.add_child(_label("A calm hidden-object game for children ages 5–7. Find different objects in illustrated scenes and discover new worlds at your own pace.", 32))
+	intro.add_child(_label("A calm hidden-object game for all ages. Find different objects in illustrated scenes, discover new worlds and play at your own pace.", 32))
 
 	var play := _card(outer)
 	play.add_child(_label("How to play", 40))
 	play.add_child(_label("Look at the objects in the tray, then tap matching objects in the picture. Take your time. There is no countdown.", 32))
 	tutorial_button = _button("Try practice")
 	tutorial_button.visible = bool(CONFIG.get("tutorial_enabled"))
+	play.add_child(_label("Adjust visual feedback, clue size and comfort options in Settings.", 28, true))
 	play.add_child(tutorial_button)
 	tutorial_button.pressed.connect(_open_tutorial)
 

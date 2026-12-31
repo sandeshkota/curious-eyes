@@ -48,6 +48,10 @@ func configure(area: Control, layer: Node2D, zoom: RefCounted = null) -> void:
 	cancel_gesture()
 
 
+func is_gesture_active() -> bool:
+	return _mouse_active or not _touches.is_empty() or not _observed_touches.is_empty()
+
+
 func cancel_gesture() -> void:
 	_touches.clear()
 	_observed_touches.clear()

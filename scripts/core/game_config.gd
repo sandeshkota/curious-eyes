@@ -47,6 +47,7 @@ extends Resource
 
 @export_group("Scene Zoom")
 @export var scene_zoom_enabled: bool = true
+@export var scene_zoom_buttons_visible: bool = false
 @export_range(1.0, 5.0, 0.25) var scene_zoom_max: float = 3.0
 @export_range(1.05, 2.0, 0.05) var scene_zoom_step: float = 1.25
 @export_range(4.0, 40.0, 1.0) var gesture_tap_slop_px: float = 12.0
@@ -60,3 +61,10 @@ extends Resource
 @export var about_team_name: String = "Curious Eyes Team"
 @export_multiline var about_credits: String = ""
 @export var about_version_fallback: String = "0.1.0-dev"
+
+
+@export_group("Accessibility and Comfort")
+@export_range(120, 200, 4) var large_clue_icon_size: int = 152
+@export_range(24, 40, 1) var large_clue_font_size: int = 30
+@export var soft_scene_tint: Color = Color(0.93, 0.91, 0.88, 1.0)
+@export_range(1, 60, 1) var break_reminder_minutes: int = 15

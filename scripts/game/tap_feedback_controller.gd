@@ -3,6 +3,9 @@ extends Node2D
 const DEFAULT_CONFIG = preload("res://resources/game_config.tres")
 @export var config: Resource = DEFAULT_CONFIG
 
+var reduced_motion: bool = false
+var miss_feedback_enabled: bool = true
+
 var _active: bool = false
 var _elapsed: float = 0.0
 var _center: Vector2 = Vector2.ZERO
@@ -14,7 +17,7 @@ func _ready() -> void:
 
 
 func show_feedback(viewport_position: Vector2, correct: bool) -> void:
-	# At most one indicator, even when a child taps repeatedly.
+	# At most one indicator, even when a player taps repeatedly.
 	clear_feedback()
 	if not _enabled(correct) or _total_duration() <= 0.0:
 		return
@@ -37,8 +40,15 @@ func is_feedback_active() -> bool:
 	return _active and _enabled(_correct)
 
 
+func apply_comfort(reduce: bool, show_misses: bool) -> void:
+	if reduced_motion != reduce or miss_feedback_enabled != show_misses:
+		clear_feedback()
+	reduced_motion = reduce
+	miss_feedback_enabled = show_misses
+
+
 func _enabled(correct: bool) -> bool:
-	return config != null and config.tap_feedback_enabled and (
+	return (correct or miss_feedback_enabled) and config != null and config.tap_feedback_enabled and (
 		config.correct_feedback_enabled if correct else config.incorrect_feedback_enabled
 	)
 
@@ -61,6 +71,8 @@ func _process(delta: float) -> void:
 
 
 func _current_radius() -> float:
+	if reduced_motion:
+		return maxf(config.maximum_radius, 0.0)
 	var expand_time: float = maxf(config.expansion_duration, 0.0)
 	var maximum: float = maxf(config.maximum_radius, 0.0)
 	var initial: float = clampf(config.initial_radius, 0.0, maximum)
@@ -69,6 +81,8 @@ func _current_radius() -> float:
 
 
 func _current_alpha() -> float:
+	if reduced_motion:
+		return 1.0
 	var fade_start: float = maxf(config.expansion_duration, 0.0) + maxf(config.hold_duration, 0.0)
 	var fade_time: float = maxf(config.fade_duration, 0.0)
 	if _elapsed <= fade_start:
@@ -90,7 +104,7 @@ func _draw() -> void:
 		draw_arc(_center, radius, 0.0, TAU, 64, border, config.border_width, true)
 
 	# Ring count includes the existing circle border. Outer rings share its timing.
-	if not config.ripple_enabled or config.ripple_ring_thickness <= 0.0:
+	if reduced_motion or not config.ripple_enabled or config.ripple_ring_thickness <= 0.0:
 		return
 	var growth: float = radius / maxf(config.maximum_radius, 0.001)
 	for i in range(1, clampi(config.ripple_ring_count, 1, 8)):

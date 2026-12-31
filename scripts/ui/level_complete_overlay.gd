@@ -25,6 +25,7 @@ const TROPHY_TEXTURE = preload(
 @onready var next_level_button: Button = $CenterContainer/CompletionPanel/Content/NextLevelButton
 @onready var replay_button: Button = $CenterContainer/CompletionPanel/Content/ReplayButton
 
+var reduced_motion: bool = false
 var completion_tween: Tween
 var overlay_session_id: int = 0
 var original_stars_texture: Texture2D
@@ -194,6 +195,12 @@ func show_completion(
 
 	var panel := $CenterContainer/CompletionPanel as Control
 
+	if reduced_motion:
+		modulate.a = 1.0
+		panel.scale = Vector2.ONE
+		show()
+		return
+
 	modulate.a = 0.0
 
 	show()
@@ -201,6 +208,10 @@ func show_completion(
 	await get_tree().process_frame
 
 	if active_session != overlay_session_id:
+		return
+	if reduced_motion:
+		modulate.a = 1.0
+		panel.scale = Vector2.ONE
 		return
 
 	panel.pivot_offset = panel.size / 2.0
@@ -225,6 +236,16 @@ func show_completion(
 	
 	next_level_button.disabled = not has_next_level
 	replay_button.disabled = false
+
+func set_reduced_motion(reduce: bool) -> void:
+	reduced_motion = reduce
+	if reduce and visible:
+		if completion_tween != null and completion_tween.is_valid():
+			completion_tween.kill()
+		completion_tween = null
+		modulate.a = 1.0
+		completion_panel.scale = Vector2.ONE
+
 
 func _on_replay_pressed() -> void:
 	replay_button.disabled = true

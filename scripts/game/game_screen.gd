@@ -11,6 +11,8 @@ const LEVEL_LOADER = preload(
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
+const COMFORT_CONFIG = preload("res://resources/game_config.tres")
+const COMFORT_REMINDER = preload("res://scripts/ui/comfort_reminder.gd")
 
 enum CompletionState {
 	IN_PROGRESS,
@@ -52,6 +54,9 @@ var zoom_bar: HBoxContainer
 var zoom_in_button: Button
 var zoom_out_button: Button
 var zoom_reset_button: Button
+var break_reminder: PanelContainer
+var _app_focused: bool = true
+var _app_paused: bool = false
 var _exit_pending: bool = false
 var _exit_input_was_enabled: bool = false
 	
@@ -60,6 +65,7 @@ func _ready() -> void:
 	_configure_exit_controls()
 	scene_zoom.configure(play_area, scene_content)
 	_configure_zoom_controls()
+	_build_break_reminder()
 	_configure_hint_button()
 	hint_button.pressed.connect(_on_hint_pressed)
 	hint_controller.state_changed.connect(_refresh_hint_button)
@@ -194,6 +200,7 @@ func create_target(data: Dictionary) -> void:
 	var target = TARGET_OBJECT_SCENE.instantiate()
 
 	target.configure(data)
+	target.set_reduced_motion(SettingsManager.enabled("reduced_motion"))
 
 	var normalized_position := Vector2(
 		float(data["position"]["x"]),
@@ -280,7 +287,7 @@ func _on_zoom_view_changed() -> void:
 func _refresh_zoom_controls() -> void:
 	if not is_instance_valid(zoom_bar):
 		return
-	zoom_bar.visible = scene_zoom.enabled()
+	zoom_bar.visible = scene_zoom.enabled() and bool(scene_zoom.config.get("scene_zoom_buttons_visible"))
 	var active := _can_use_zoom()
 	zoom_out_button.disabled = not active or scene_zoom.zoom_factor <= 1.0001
 	zoom_in_button.disabled = not active or scene_zoom.zoom_factor >= scene_zoom.maximum_zoom() - 0.0001
@@ -521,6 +528,8 @@ func _unload_level() -> void:
 
 func _reset_gameplay_state() -> void:
 
+	if is_instance_valid(break_reminder):
+		break_reminder.dismiss()
 	hint_controller.reset_session()
 	tap_feedback_controller.clear_feedback()
 
@@ -563,6 +572,8 @@ func _reset_gameplay_state() -> void:
 
 func _show_loading_error() -> void:
 
+	if is_instance_valid(break_reminder):
+		break_reminder.dismiss()
 	tap_feedback_controller.clear_feedback()
 
 	target_input_controller.input_enabled = false
@@ -814,7 +825,7 @@ func _leave_game() -> void:
 		# The current scene is released by SceneTree; don't reset gameplay early.
 		return
 
-	# Keep the current session and allow the child to retry or stay.
+	# Keep the current session and allow the player to retry or stay.
 	_exit_pending = false
 	back_button.disabled = false
 	exit_stay_button.disabled = false
@@ -839,8 +850,57 @@ func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String)
 
 func _apply_player_preferences() -> void:
 	target_input_controller.adaptive_touch_enabled = SettingsManager.enabled("adaptive_touch")
+	var reduce: bool = SettingsManager.enabled("reduced_motion")
+	var clearer: bool = SettingsManager.enabled("clearer_clues")
+	tap_feedback_controller.apply_comfort(reduce, SettingsManager.enabled("miss_feedback"))
+	hint_controller.apply_comfort(reduce, clearer)
+	completion_overlay.set_reduced_motion(reduce)
+	target_tray.apply_comfort(SettingsManager.enabled("large_clues"), clearer,
+		int(COMFORT_CONFIG.get("large_clue_icon_size")), int(COMFORT_CONFIG.get("large_clue_font_size")))
+	for target in target_objects.values():
+		if is_instance_valid(target):
+			target.set_reduced_motion(reduce)
+	# Tint only the game artwork; UI, hitboxes and cues are unchanged.
+	var tint: Color = COMFORT_CONFIG.get("soft_scene_tint")
+	tint.a = 1.0
+	scene_content.modulate = tint if SettingsManager.enabled("soft_scene") else Color.WHITE
 	if not SettingsManager.enabled("tap_feedback"):
 		tap_feedback_controller.clear_feedback()
+	if is_instance_valid(break_reminder):
+		var enabled: bool = SettingsManager.enabled("break_reminders")
+		break_reminder.configure(enabled, clampi(int(COMFORT_CONFIG.get("break_reminder_minutes")), 1, 60) * 60.0)
+		set_process(enabled)
+
+
+func _build_break_reminder() -> void:
+	break_reminder = COMFORT_REMINDER.new()
+	break_reminder.name = "ComfortReminder"
+	var layout := $MainLayout
+	layout.add_child(break_reminder)
+	layout.move_child(break_reminder, play_area.get_index())
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(break_reminder):
+		return
+	var active: bool = _app_focused and not _app_paused and target_input_controller.input_enabled and (
+		not current_level.is_empty() and not _exit_pending and not is_level_completed
+		and not exit_confirmation.visible and not completion_overlay.visible
+		and not error_overlay.visible and not NavigationManager.is_navigating()
+	)
+	break_reminder.advance(delta, active, target_input_controller.is_gesture_active())
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT:
+			_app_focused = false
+		NOTIFICATION_APPLICATION_FOCUS_IN:
+			_app_focused = true
+		NOTIFICATION_APPLICATION_PAUSED:
+			_app_paused = true
+		NOTIFICATION_APPLICATION_RESUMED:
+			_app_paused = false
 
 
 # --------------------------------------------------

@@ -24,6 +24,15 @@ const TRAY_ITEM_SCENE = preload(
 @onready var tray_scroll: ScrollContainer = $TrayScroll
 
 var items: Dictionary = {}
+var _base_minimum: Vector2
+var _large_clues: bool = false
+var _clearer_clues: bool = false
+var _icon_size: int = 152
+var _font_size: int = 30
+
+
+func _ready() -> void:
+	_base_minimum = custom_minimum_size
 
 
 func populate(targets: Array) -> void:
@@ -34,6 +43,7 @@ func populate(targets: Array) -> void:
 
 		tray_items.add_child(item)
 		item.configure(target_data)
+		item.apply_comfort(_large_clues, _clearer_clues, _icon_size, _font_size)
 
 		items[item.object_id] = item
 
@@ -67,3 +77,15 @@ func clear_items() -> void:
 		child.queue_free()
 
 	items.clear()
+
+	
+func apply_comfort(large: bool, clearer: bool, icon_size: int, font_size: int) -> void:
+	_large_clues = large
+	_clearer_clues = clearer
+	_icon_size = clampi(icon_size, 120, 200)
+	_font_size = clampi(font_size, 24, 40)
+	# Keep one scrolling row, with enough height to fit enlarged thumbnails.
+	custom_minimum_size = Vector2(_base_minimum.x, maxf(_base_minimum.y, _icon_size + _font_size + 76)) if large else _base_minimum
+	for item in items.values():
+		if is_instance_valid(item):
+			item.apply_comfort(large, clearer, _icon_size, _font_size)

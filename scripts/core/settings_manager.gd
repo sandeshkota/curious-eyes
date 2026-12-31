@@ -1,7 +1,18 @@
 extends Node
 
 signal settings_changed
-const DEFAULTS = {"tap_feedback": true, "adaptive_touch": true, "music": true, "sound_effects": true}
+const DEFAULTS = {
+	"tap_feedback": true,
+	"adaptive_touch": true,
+	"music": true,
+	"sound_effects": true,
+	"miss_feedback": true,
+	"reduced_motion": false,
+	"large_clues": false,
+	"clearer_clues": false,
+	"soft_scene": false,
+	"break_reminders": false
+}
 var settings: Dictionary = DEFAULTS.duplicate()
 var save_path: String = "user://settings_v1.cfg"
 var last_error: String = ""

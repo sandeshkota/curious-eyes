@@ -2,7 +2,7 @@
 
 **Look closer. Discover more.**
 
-Curious Eyes is a mobile-first 2D hidden-object game for children aged 5–7. Players explore illustrated scenes, tap hidden objects and watch them disappear as they complete their collection.
+Curious Eyes is a mobile-first 2D hidden-object game for players of all ages. Players explore illustrated scenes, tap hidden objects and watch them disappear as they complete their collection.
 
 ## Project status
 
@@ -95,12 +95,12 @@ This is an illustrative one-target configuration; the current prototype uses thr
 - [ ] Level validation and automated tests
 - [ ] First illustrated 20-target level and device testing
 - [ ] Ten introductory levels and more challenging worlds
-- [ ] Local progress persistence and parent settings
+- [ ] Local progress persistence and accessibility and comfort settings
 - [ ] Android and iOS exports; optional browser export
 
 ## Design principles
 
-Use warm 2D storybook illustrations, readable silhouettes, balanced contrast and subtle feedback. Difficulty should come from observation rather than tiny targets or poor contrast. Avoid punitive feedback, flashing effects and unnecessary motion. Plan for no ads, unnecessary permissions or collection of children's personal data. Review applicable child-safety and store requirements before release.
+Use warm 2D storybook illustrations, readable silhouettes, balanced contrast and subtle feedback. Difficulty should come from observation rather than tiny targets or poor contrast. Avoid punitive feedback, flashing effects and unnecessary motion. Plan for no ads, unnecessary permissions or collection of personal data. Review applicable child-safety and store requirements before release.
 
 ## License
 
