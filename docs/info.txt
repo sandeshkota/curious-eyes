@@ -1,4 +1,4 @@
-To run all tests
+### To run all tests
 
 for test in tests/test_*.gd; do
 	echo "Running $test"
@@ -6,3 +6,8 @@ for test in tests/test_*.gd; do
 		--headless --path . \
 		--script "res://$test" || break
 done
+
+
+### kill process
+
+kill -9 $(lsof -t -i :8081)

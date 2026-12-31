@@ -176,7 +176,7 @@ func _test_button_configuration() -> void:
 	)
 
 	_check(
-		home.explore_button.disabled,
+		not home.explore_button.disabled,
 		"Explore Worlds initially disabled"
 	)
 

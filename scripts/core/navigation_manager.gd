@@ -37,14 +37,15 @@ const SCREEN_GAME: String = "game"
 
 const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
 const HOME_SCREEN_PATH: String = "res://scenes/menus/home_screen.tscn"
+const CATEGORY_SCREEN_PATH: String = "res://scenes/menus/category_selection_screen.tscn"
+
 var _last_error: NavigationError = NavigationError.NONE
-
 var _last_error_message: String = ""
-
 var _last_failed_screen_id: String = ""
 
 var _screen_paths: Dictionary = {
 	SCREEN_HOME: HOME_SCREEN_PATH,
+	SCREEN_CATEGORIES: CATEGORY_SCREEN_PATH,
 	SCREEN_GAME: GAME_SCREEN_PATH
 }
 

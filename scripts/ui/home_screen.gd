@@ -44,6 +44,7 @@ func _ready() -> void:
 	play_button.pressed.connect(
 		_on_play_pressed
 	)
+	explore_button.pressed.connect(_on_explore_pressed)
 
 	print("Home Screen initialized")
 
@@ -54,7 +55,7 @@ func _configure_buttons() -> void:
 
 	play_button.disabled = false
 
-	explore_button.disabled = true
+	explore_button.disabled = false
 
 	settings_button.disabled = true
 
@@ -179,3 +180,37 @@ func _apply_visual_style() -> void:
 	UI_STYLE.apply_secondary_button(
 		settings_button
 	)
+
+
+func _on_explore_pressed() -> void:
+
+	if _is_starting_game:
+		return
+
+	if NavigationManager.is_navigating():
+		return
+
+	_is_starting_game = true
+
+	play_button.disabled = true
+	explore_button.disabled = true
+	explore_button.text = "Opening..."
+
+	_clear_status()
+
+	var accepted: bool = NavigationManager.navigate_to(
+		NavigationManager.SCREEN_CATEGORIES
+	)
+
+	if not accepted:
+
+		_is_starting_game = false
+
+		play_button.disabled = false
+		explore_button.disabled = false
+		explore_button.text = "Explore Worlds"
+
+		status_label.text = \
+			"We couldn't open the worlds. Try again!"
+
+		status_label.show()

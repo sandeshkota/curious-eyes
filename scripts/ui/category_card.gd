@@ -1,0 +1,74 @@
+extends PanelContainer
+
+signal category_selected(category_id: String)
+
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+
+@onready var thumbnail: TextureRect = $Content/ThumbnailContainer/Thumbnail
+@onready var placeholder_label: Label = $Content/ThumbnailContainer/PlaceholderLabel
+@onready var category_name: Label = $Content/CategoryName
+@onready var description_label: Label = $Content/Description
+@onready var level_count_label: Label = $Content/BottomRow/LevelCount
+@onready var explore_button: Button = $Content/BottomRow/ExploreButton
+
+var category_id: String = ""
+var level_count: int = 0
+var _category_data: Dictionary = {}
+
+
+func _ready() -> void:
+	_apply_visual_style()
+	explore_button.pressed.connect(_on_explore_pressed)
+	_refresh_display()
+
+
+func configure(data: Dictionary, available_level_count: int) -> void:
+	_category_data = data.duplicate(true)
+	category_id = str(_category_data.get("id", ""))
+	level_count = maxi(available_level_count, 0)
+	if is_node_ready():
+		_refresh_display()
+
+
+func _refresh_display() -> void:
+	category_name.text = str(_category_data.get("name", "Category Name"))
+	description_label.text = str(_category_data.get("description", ""))
+	description_label.visible = not description_label.text.is_empty()
+	level_count_label.text = "1 level" if level_count == 1 else "%d levels" % level_count
+	_configure_thumbnail()
+	var category_enabled: bool = bool(_category_data.get("enabled", true))
+	var can_explore: bool = not category_id.is_empty() and category_enabled and level_count > 0
+	explore_button.disabled = not can_explore
+	explore_button.text = "Explore" if can_explore else "Coming Soon"
+
+
+func _configure_thumbnail() -> void:
+	thumbnail.texture = null
+	thumbnail.hide()
+	placeholder_label.text = "World Preview"
+	placeholder_label.show()
+	var thumbnail_path: Variant = _category_data.get("thumbnail", null)
+	if not thumbnail_path is String:
+		return
+	var path: String = str(thumbnail_path)
+	if path.is_empty() or not ResourceLoader.exists(path, "Texture2D"):
+		return
+	var texture := ResourceLoader.load(path) as Texture2D
+	if texture == null:
+		return
+	thumbnail.texture = texture
+	thumbnail.show()
+	placeholder_label.hide()
+
+
+func _apply_visual_style() -> void:
+	category_name.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	description_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	level_count_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	UI_STYLE.apply_primary_button(explore_button)
+
+
+func _on_explore_pressed() -> void:
+	if explore_button.disabled or category_id.is_empty():
+		return
+	category_selected.emit(category_id)

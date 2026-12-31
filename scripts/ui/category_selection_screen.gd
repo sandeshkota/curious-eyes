@@ -1,0 +1,83 @@
+extends Control
+
+signal category_selected(category_id: String)
+
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const CATEGORY_CARD_SCENE = preload("res://scenes/components/category_card.tscn")
+
+@onready var back_button: Button = $MainMargin/MainLayout/Header/BackButton
+@onready var category_list: VBoxContainer = $MainMargin/MainLayout/CategoryScroll/CategoryList
+@onready var status_label: Label = $MainMargin/MainLayout/StatusLabel
+
+
+func _ready() -> void:
+	_apply_visual_style()
+	back_button.pressed.connect(_on_back_pressed)
+	populate_categories()
+
+
+func populate_categories() -> void:
+	_clear_categories()
+	status_label.text = ""
+	status_label.hide()
+
+	if not LevelManager.is_registry_loaded():
+		LevelManager.load_registry()
+
+	if not LevelManager.is_registry_loaded():
+		_show_status("We couldn't open the worlds. Please try again.")
+		return
+
+	var categories: Array[Dictionary] = LevelManager.get_categories(true)
+	if categories.is_empty():
+		_show_status("New worlds are coming soon!")
+		return
+
+	for category in categories:
+		var category_id: String = str(category.get("id", ""))
+		var level_count: int = LevelManager.get_level_count(category_id, true)
+		var card = CATEGORY_CARD_SCENE.instantiate()
+		card.configure(category, level_count)
+		card.category_selected.connect(_on_category_selected)
+		category_list.add_child(card)
+
+
+func _clear_categories() -> void:
+	for child in category_list.get_children():
+		category_list.remove_child(child)
+		child.queue_free()
+
+
+func _show_status(message: String) -> void:
+	status_label.text = message
+	status_label.show()
+
+
+func _on_category_selected(category_id: String) -> void:
+	print("Category selected: ", category_id)
+	category_selected.emit(category_id)
+
+
+func _on_back_pressed() -> void:
+	if NavigationManager.is_navigating() or back_button.disabled:
+		return
+
+	back_button.disabled = true
+	var accepted: bool = false
+	if NavigationManager.can_go_back():
+		accepted = NavigationManager.go_back()
+	else:
+		accepted = NavigationManager.navigate_to_root(NavigationManager.SCREEN_HOME)
+
+	if not accepted:
+		back_button.disabled = false
+		_show_status("We couldn't go back. Please try again.")
+
+
+func _apply_visual_style() -> void:
+	UI_STYLE.apply_secondary_button(back_button)
+	$Background.color = UI_STYLE.BACKGROUND
+	$MainMargin/MainLayout/TitleContainer/Title.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	$MainMargin/MainLayout/TitleContainer/Subtitle.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	$MainMargin/MainLayout/Footer.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	status_label.add_theme_color_override("font_color", UI_STYLE.ERROR_TEXT)
