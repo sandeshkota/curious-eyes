@@ -1,0 +1,12 @@
+{
+  "port": 8765,
+  "background_directories": ["assets/backgrounds"],
+  "object_directories": ["assets/objects"],
+  "default_scene_size": {"width": 1080, "height": 1400},
+  "default_sprite_size": 120,
+  "expected_target_count": 20,
+  "default_hint_limit": null,
+  "difficulties": ["beginner", "easy", "medium", "hard"],
+  "godot_executable": "",
+  "validation_timeout_seconds": 30
+}

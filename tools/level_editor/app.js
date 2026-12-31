@@ -1,0 +1,561 @@
+"use strict";
+const $=id=>document.getElementById(id), canvas=$("canvas"), ctx=canvas.getContext("2d");
+const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene"};
+const view={scale:1,x:0,y:0}, images=new Map();
+let drag=null, pendingDraw=false, space=false, fitPending=false;
+const groupOpen=new Map();
+let moveContext=null;
+const assetURL=p=>"/api/asset?path="+encodeURIComponent(p);
+const textName=p=>p.split("/").at(-1).replace(/\.[^.]+$/,"").replace(/_/g," ");
+const selected=()=>state.data?.targets.find(t=>t.id===state.selected);
+const serialized=()=>JSON.stringify(state.data);
+const dirty=()=>state.data&&serialized()!==state.saved;
+function status(msg,type=""){ $("status").textContent=msg; $("status").className="status "+type; }
+async function api(path,body){
+  const options=body===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)};
+  const res=await fetch(path,options), data=await res.json();
+  if(!res.ok)throw Error([data.message,...(data.errors||[])].join("\n"));
+  return data;
+}
+async function busy(action){
+  if(state.busy)return;
+  state.busy=true;refreshButtons();
+  try{await action();}catch(e){status(e.message,"error");}
+  finally{state.busy=false;renderAll();}
+}
+function registeredCategory(path=state.path){
+  if(!path)return null;
+  return state.boot?.registry.data.categories.find(c=>c.levels.some(l=>l.path===path))||null;
+}
+function syncCategory(){
+  const registered=registeredCategory();
+  if(registered)state.category=registered.id;
+  else if(!state.boot.registry.data.categories.some(c=>c.id===state.category))state.category=state.boot.registry.data.categories[0]?.id||"";
+}
+function confirmLeave(){return !dirty()||confirm("Discard unsaved changes to this level?");}
+function snapshot(){return {data:G.clone(state.data),selected:state.selected};}
+function record(before){
+  if(JSON.stringify(before.data)!==serialized()){
+    state.undo.push(before);if(state.undo.length>100)state.undo.shift();state.redo=[];
+  }
+}
+function modify(fn){if(!state.data||state.mode!=="edit"||state.busy)return;const before=snapshot();fn();record(before);renderAll();}
+function history(from,to){
+  if(!state[from].length||state.mode!=="edit"||state.busy)return;
+  state[to].push(snapshot());const s=state[from].pop();state.data=s.data;state.selected=s.selected;state.point=-1;state.polygon=null;renderAll();
+}
+function reset(data,path=null,version=null){
+  state.data=data;state.path=path;state.version=version;state.saved=path?serialized():null;
+  state.selected=null;state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
+  state.category=registeredCategory(path)?.id||state.boot.registry.data.categories[0]?.id||"";
+  if(path)expandLevelGroup(registeredCategory(path));
+  renderAll();requestFit();
+}
+function nextId(){
+  const used=new Set([...state.boot.levels.map(l=>l.id),...state.boot.registry.data.categories.flatMap(c=>c.levels.map(l=>l.id)),state.data?.id]);
+  let n=1;while(used.has("level_"+String(n).padStart(3,"0")))n++;
+  return "level_"+String(n).padStart(3,"0");
+}
+function newLevel(){
+  const id=nextId(), c=state.boot.config;
+  const data={schema_version:1,id,level_number:Number(id.split("_").at(-1)),name:"New level",difficulty:c.difficulties[0]||"beginner",scene_size:G.clone(c.default_scene_size),background:null,targets:[]};
+  if(c.default_hint_limit!==null&&c.default_hint_limit!==undefined)data.hint_limit=c.default_hint_limit;
+  reset(data);status("Choose a background and add targets.");
+}
+function duplicateLevel(){
+  const data=G.clone(state.data), id=nextId();
+  data.id=id;data.name+=" (copy)";data.level_number=Number(id.split("_").at(-1));
+  reset(data);status("Duplicated as a new, unregistered level.");
+}
+function image(path){
+  if(!path)return null;
+  if(!images.has(path)){
+    const img=new Image();img.onload=draw;img.onerror=()=>{status("Could not load image: "+path,"error");draw();};img.src=assetURL(path);images.set(path,img);
+  }
+  return images.get(path);
+}
+function ready(img){return img&&img.complete&&img.naturalWidth>0;}
+async function requireImage(path){
+  const img=image(path);
+  if(!ready(img))await img.decode();
+  return img;
+}
+function spriteSize(t){
+  if(!t.sprite)return null;
+  const img=image(t.sprite.path);
+  const w=t.sprite.width??img?.naturalWidth??1,h=t.sprite.height??img?.naturalHeight??1;
+  return ready(img)?G.fit(w,h,img.naturalWidth,img.naturalHeight):{width:w||120,height:h||120};
+}
+function uniqueTarget(base){
+  let id=base.replace(/[^a-zA-Z0-9_-]/g,"_")||"object", n=2;
+  const existing=new Set(state.data.targets.map(t=>t.id));
+  const prefix=id;while(existing.has(id))id=prefix+"_"+n++;return id;
+}
+async function addObject(path,p){
+  if(!state.data||state.mode!=="edit"||state.busy)return;
+  const data=state.data;
+  try{
+    const img=await requireImage(path);
+    if(data!==state.data||state.busy||state.mode!=="edit")return;
+    const max=state.boot.config.default_sprite_size;
+    const d=G.fit(max,max,img.naturalWidth,img.naturalHeight);
+    const s=state.data.scene_size, base=path.split("/").at(-1).replace(/\.[^.]+$/,"");
+    const t={id:uniqueTarget(base),name:textName(path).replace(/\b\w/g,c=>c.toUpperCase()).replace(/ \d+$/,""),position:G.position(p||{x:s.width/2,y:s.height/2},s),color:"#78A38B",sprite:{path,width:G.round(d.width),height:G.round(d.height)},hitbox:G.fromBounds("rectangle",d.width/2,d.height/2)};
+    try{t.hitbox=autoHitbox(t,"rectangle");}catch{}
+    modify(()=>{state.data.targets.push(t);state.selected=t.id;state.point=-1;});
+  }catch(e){status("Could not add object: "+e.message,"error");}
+}
+async function setBackground(path){
+  if(!state.data||state.mode!=="edit"||state.busy)return;
+  const data=state.data;
+  try{
+    const img=await requireImage(path);
+    if(data!==state.data||state.busy||state.mode!=="edit")return;
+    const sameRatio=Math.abs(data.scene_size.width/data.scene_size.height-img.naturalWidth/img.naturalHeight)<=.001;
+    if(!sameRatio&&data.targets.length&&!confirm("Use the new background dimensions? Target centers remain normalized; sprite and hitbox sizes stay in native pixels."))return;
+    modify(()=>{data.background=path;if(!sameRatio||!data.targets.length)data.scene_size={width:img.naturalWidth,height:img.naturalHeight};});
+    requestFit();
+  }catch(e){status(e.message,"error");}
+}
+function autoHitbox(t,type){
+  const img=image(t.sprite?.path);if(!ready(img))throw Error("Sprite image is not loaded");
+  const dims=G.fit(512,512,img.naturalWidth,img.naturalHeight), c=document.createElement("canvas");
+  c.width=Math.max(1,Math.round(dims.width));c.height=Math.max(1,Math.round(dims.height));
+  const cctx=c.getContext("2d",{willReadFrequently:true});cctx.drawImage(img,0,0,c.width,c.height);
+  return G.alphaHitbox(type,cctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,spriteSize(t));
+}
+function button(label,fn,cls=""){const b=document.createElement("button");b.textContent=label;b.className=cls;b.onclick=fn;return b;}
+function node(tag,cls="",txt=""){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e;}
+// Keep disclosure state across every inspector/canvas redraw.
+function group(parent,key,title,defaultOpen=true,count=null){
+  const d=node("details","panel-group");d.dataset.group=key;
+  d.open=groupOpen.get(key)??defaultOpen;
+  const summary=node("summary","",title);
+  if(count!==null)summary.append(node("span","group-count",String(count)));
+  d.append(summary);
+  const body=node("div","group-content");d.append(body);parent.append(d);
+  d.addEventListener("toggle",()=>{if(d.isConnected)groupOpen.set(key,d.open);});
+  return body;
+}
+function rememberGroups(parent){
+  for(const d of parent.querySelectorAll("details[data-group]"))groupOpen.set(d.dataset.group,d.open);
+}
+function clearGroup(parent){rememberGroups(parent);parent.replaceChildren();}
+function field(parent,label,value,change,opts={}){
+  const wrap=node("label",opts.wide?"wide":"",label);
+  let input;
+  if(opts.options){input=node("select");for(const item of opts.options){const o=node("option","",typeof item==="string"?item:item.label);o.value=typeof item==="string"?item:item.value;input.append(o);}}
+  else{input=node("input");input.type=opts.type||"text";if(opts.step)input.step=opts.step;if(opts.min!==undefined)input.min=opts.min;if(opts.max!==undefined)input.max=opts.max;}
+  input.value=value??"";input.disabled=!!opts.disabled||state.mode==="preview"||state.busy;
+  input.onchange=()=>{
+    let v=input.value;
+    if(opts.type==="number"){if(v===""&&opts.optional)v=null;else {v=Number(v);if(!Number.isFinite(v)||(opts.min!==undefined&&v<opts.min)||(opts.max!==undefined&&v>opts.max)||(opts.step==="1"&&!Number.isInteger(v))||input.value===""){status("Invalid "+label,"error");renderAll();return;}}}
+    change(v);
+  };
+  wrap.append(input);parent.append(wrap);return input;
+}
+function renderMetadata(){
+  const root=$("metadata");clearGroup(root);if(!state.data)return;
+  const data=state.data, details=group(root,"inspector:level","Level details"), grid=node("div","fields");details.append(grid);
+  const set=(key,value)=>modify(()=>data[key]=value);
+  field(grid,"Level ID",data.id,v=>set("id",v.trim()),{wide:true,disabled:!!state.path});
+  field(grid,"Name",data.name,v=>set("name",v),{wide:true});
+  field(grid,"Level number",data.level_number,v=>set("level_number",v),{type:"number",min:1,step:"1"});
+  field(grid,"Difficulty",data.difficulty,v=>set("difficulty",v),{options:[...new Set([...state.boot.config.difficulties,data.difficulty])]});
+  const current=registeredCategory();
+  if(current){
+    const entry=current.levels.find(l=>l.path===state.path);
+    details.append(node("p","category-value","Category: "+current.name+(current.enabled===false?" (disabled)":"")+(entry.enabled===false?" · Level disabled":"")));
+  }else{
+    field(grid,"Category (for registration)",state.category,v=>state.category=v,{wide:true,options:state.boot.registry.data.categories.map(c=>({value:c.id,label:c.name+(c.enabled===false?" (disabled)":"")}))});
+    details.append(node("p","help","Not registered yet."));
+  }
+  const scene=group(root,"inspector:scene","Scene & background"), sceneGrid=node("div","fields");scene.append(sceneGrid);
+  field(sceneGrid,"Scene width",data.scene_size.width,v=>modify(()=>data.scene_size.width=v),{type:"number",min:1,step:"any"});
+  field(sceneGrid,"Scene height",data.scene_size.height,v=>modify(()=>data.scene_size.height=v),{type:"number",min:1,step:"any"});
+  scene.append(node("p","help",data.background?"Background: "+textName(data.background):"No background selected."));
+  if(data.background){const b=button("Remove background",()=>modify(()=>data.background=null));b.disabled=state.mode==="preview"||state.busy;scene.append(b);}
+  const hints=group(root,"inspector:hints","Hints",false);
+  field(hints,"Hint limit (blank = game default)",data.hint_limit,v=>modify(()=>{if(v===null)delete data.hint_limit;else data.hint_limit=v;}),{wide:true,type:"number",min:0,max:20,step:"1",optional:true});
+}
+function renderTargets(){
+  const root=$("objects");root.replaceChildren();
+  if(!state.data)return;
+  const targets=state.data.targets;
+  $("count").textContent=state.mode==="preview"?state.found.size+"/"+targets.length+" found":targets.length+" / "+state.boot.config.expected_target_count;
+  if(!targets.length)root.append(node("p","help","  No targets yet"));
+  for(const t of targets){
+    const b=button("",()=>{state.selected=t.id;state.point=-1;state.polygon=null;renderAll();},"target-row"+(state.selected===t.id?" active":""));
+    if(t.sprite){const i=node("img");i.src=assetURL(t.sprite.path);i.alt="";b.append(i);}
+    b.append(node("span","",t.name),node("small","",state.found.has(t.id)?"Found":t.hitbox.type));b.disabled=state.mode==="preview";root.append(b);
+  }
+}
+function selectTarget(id){state.selected=id;state.point=-1;state.polygon=null;renderAll();}
+function renderInspector(){
+  const root=$("targetInspector");clearGroup(root);const t=selected();if(!t||state.mode==="preview")return;
+  const targetGroup=group(root,"inspector:target","Selected target"), grid=node("div","fields");targetGroup.append(grid);
+  field(grid,"Target ID",t.id,v=>{
+    v=v.trim();if(!v||state.data.targets.some(o=>o!==t&&o.id===v)){status("Target ID must be nonempty and unique.","error");renderAll();return;}
+    modify(()=>{t.id=v;state.selected=v;});
+  },{wide:true});
+  field(grid,"Name",t.name,v=>modify(()=>t.name=v),{wide:true});
+  const c=G.center(t,state.data.scene_size);
+  for(const axis of ["x","y"])field(grid,axis.toUpperCase()+" (scene px)",G.round(c[axis]),v=>modify(()=>{const p=G.center(t,state.data.scene_size);p[axis]=v;t.position=G.position(p,state.data.scene_size);}),{type:"number",min:0,max:state.data.scene_size[axis==="x"?"width":"height"],step:"any"});
+  const spriteGroup=group(root,"inspector:sprite","Sprite"), spriteGrid=node("div","fields");spriteGroup.append(spriteGrid);
+  if(t.sprite){
+    for(const dim of ["width","height"])field(spriteGrid,"Sprite "+dim,t.sprite[dim]??image(t.sprite.path)?.[dim==="width"?"naturalWidth":"naturalHeight"],v=>modify(()=>{
+      const old=spriteSize(t), f=v/(t.sprite[dim]??old[dim]);
+      t.sprite.width=G.round((t.sprite.width??old.width)*f);t.sprite.height=G.round((t.sprite.height??old.height)*f);t.hitbox=G.scaleHitbox(t.hitbox,f);
+    }),{type:"number",min:.01,step:"any"});
+    spriteGroup.append(node("p","help","Sprite proportions and hitbox scale together."));
+    field(spriteGrid,"Sprite asset",t.sprite.path,async path=>{
+      try{
+        const img=await requireImage(path);
+        if(selected()!==t||state.busy||state.mode!=="edit")return;
+        const old=spriteSize(t), d=G.fit(old.width,old.height,img.naturalWidth,img.naturalHeight);
+        modify(()=>{t.sprite.path=path;t.sprite.width=G.round(d.width);t.sprite.height=G.round(d.height);});
+        status("Sprite replaced. Review the hitbox or use Auto-fit visible pixels.");
+      }catch(e){status(e.message,"error");renderAll();}
+    },{wide:true,options:[...new Set([t.sprite.path,...state.boot.assets.object])].map(p=>({value:p,label:p.replace(/^res:\/\//,"")}))});
+  }else field(spriteGrid,"Fallback color",t.color,v=>modify(()=>t.color=v),{wide:true});
+  const tools=node("div","buttons");targetGroup.append(tools);
+  tools.append(button("Duplicate",()=>modify(()=>{const copy=G.clone(t);copy.id=uniqueTarget(t.id);const c=G.center(copy,state.data.scene_size);copy.position=G.position({x:c.x+20,y:c.y+20},state.data.scene_size);state.data.targets.push(copy);state.selected=copy.id;})),
+    button("Forward",()=>modify(()=>{const a=state.data.targets,i=a.indexOf(t);if(i<a.length-1)[a[i],a[i+1]]=[a[i+1],a[i]];})),
+    button("Backward",()=>modify(()=>{const a=state.data.targets,i=a.indexOf(t);if(i>0)[a[i],a[i-1]]=[a[i-1],a[i]];})),
+    button("Delete",deleteTarget,"danger"));
+  const hitGroup=group(root,"inspector:hitbox","Hitbox");
+  const h=t.hitbox,hgrid=node("div","fields");hitGroup.append(hgrid);
+  field(hgrid,"Shape",h.type,v=>modify(()=>{const b=G.bounds(h);t.hitbox=G.fromBounds(v,b.x,b.y);state.point=-1;state.polygon=null;}),{wide:true,options:["circle","rectangle","ellipse","polygon"]});
+  const params={circle:["radius"],rectangle:["width","height"],ellipse:["radius_x","radius_y"],polygon:[]}[h.type];
+  for(const k of params)field(hgrid,k,h[k],v=>modify(()=>h[k]=v),{type:"number",min:.01,step:"any"});
+  const actions=node("div","buttons");hitGroup.append(actions);
+  actions.append(button(state.hitEdit?"Done editing shape":"Edit shape on canvas",()=>{state.hitEdit=!state.hitEdit;state.polygon=null;renderAll();},state.hitEdit?"active":""));
+  if(t.sprite)actions.append(button("Auto-fit visible pixels",()=>{try{const hb=autoHitbox(t,h.type);modify(()=>t.hitbox=hb);status("Suggested hitbox fitted from sprite alpha. Adjust it if needed.","good");}catch(e){status(e.message,"error");}}));
+  if(h.type==="polygon"){
+    actions.append(button(state.polygon?"Finish outline":"Draw outline",()=>{
+      if(state.polygon){if(state.polygon.length<3){status("Add at least three points.","error");return;}const pts=state.polygon;modify(()=>{t.hitbox={type:"polygon",points:pts};state.polygon=null;});}
+      else{state.polygon=[];state.hitEdit=true;renderAll();}
+    }));
+    if(state.polygon){actions.append(button("Cancel outline",()=>{state.polygon=null;renderAll();}));hitGroup.append(node("p","help","Click around the object in order, then Finish outline."));}
+    else{
+      const pts=node("div","point-list");hitGroup.append(pts);
+      h.points.forEach((p,i)=>{
+        const line=node("div","point"+(state.point===i?" selected":""));
+        line.append(button(String(i+1),()=>{state.point=i;state.hitEdit=true;renderAll();}));
+        for(const axis of ["x","y"]){const input=node("input");input.type="number";input.step="any";input.value=p[axis];input.setAttribute("aria-label","Point "+(i+1)+" "+axis);input.onchange=()=>{if(input.value!==""&&Number.isFinite(Number(input.value)))modify(()=>p[axis]=Number(input.value));else renderAll();};line.append(input);}
+        const del=button("−",()=>modify(()=>{h.points.splice(i,1);state.point=-1;}));del.disabled=h.points.length<=3;line.append(del);pts.append(line);
+      });
+      hitGroup.append(node("p","help","Drag vertices in shape-edit mode. Draw a new outline to change the number of points."));
+    }
+  }
+}
+function deleteTarget(){const t=selected();if(t)modify(()=>{state.data.targets=state.data.targets.filter(x=>x!==t);state.selected=null;state.point=-1;state.polygon=null;});}
+function assetCard(path,kind){
+  const b=button("",()=>kind==="background"?setBackground(path):addObject(path),"asset");
+  b.title=path;b.disabled=state.mode==="preview"||state.busy;
+  const img=node("img");img.src=assetURL(path);img.alt="";img.loading="lazy";img.draggable=false;
+  b.append(img,node("span","",textName(path)));
+  if(kind==="object"){b.draggable=!b.disabled;b.ondragstart=e=>{e.dataTransfer.setData("application/x-curious-eyes-object",path);e.dataTransfer.effectAllowed="copy";};}
+  return b;
+}
+function renderAssets(){
+  if(!state.boot)return;
+  const root=$("assets");clearGroup(root);
+  const query=$("search").value.trim().toLowerCase(), kind=state.tab;
+  const tree=EditorModel.assetTree(state.boot.assets[kind].filter(p=>p.toLowerCase().includes(query)),state.boot.config[kind+"_directories"]);
+  const prefix="asset:"+kind+":"+(query?"search:"+query+":":"");
+  function files(parent,paths){
+    const grid=node("div","asset-grid");for(const p of paths)grid.append(assetCard(p,kind));parent.append(grid);
+  }
+  function branch(parent,item,depth){
+    const body=group(parent,prefix+item.key,item.name,!!query||depth===0,item.count);
+    if(item.files.length)files(body,item.files);
+    for(const child of item.children)branch(body,child,depth+1);
+  }
+  if(tree.files.length)files(group(root,prefix+"root-files","Root files",true,tree.files.length),tree.files);
+  for(const child of tree.children)branch(root,child,0);
+  if(!tree.count)root.append(node("p","help","No matching assets."));
+  $("backgroundTab").classList.toggle("active",kind==="background");$("objectTab").classList.toggle("active",kind==="object");
+}
+function levelGroupKey(category){return category?"level:category:"+category.id:"level:unregistered";}
+function expandLevelGroup(category){
+  const key=levelGroupKey(category);
+  for(const d of $("levelTree").querySelectorAll("details[data-group]"))if(d.dataset.group===key)d.open=true;
+  groupOpen.set(key,true);
+}
+function renderLevelList(){
+  if(!state.boot)return;
+  const root=$("levelTree");clearGroup(root);
+  for(const category of EditorModel.levelGroups(state.boot.registry.data,state.boot.levels)){
+    const body=group(root,levelGroupKey(category.unregistered?null:category),category.name+(category.enabled?"":" (disabled)"),true,category.items.length);
+    if(!category.items.length)body.append(node("p","empty-group","No levels"));
+    for(const entry of category.items){
+      const b=button("",()=>openLevel(entry.path),"level-row"+(entry.path===state.path?" active":""));
+      b.disabled=state.busy||!!entry.missing;
+      b.title=entry.path;b.setAttribute("aria-current",entry.path===state.path?"true":"false");
+      b.append(node("span","level-title",entry.name||entry.id),node("small","level-subtitle",entry.id+(entry.missing?" · Missing / ID mismatch":entry.enabled===false?" · Disabled":"")));
+      body.append(b);
+    }
+  }
+}
+function openLevel(path){
+  if(state.busy||!path||!confirmLeave())return;
+  busy(async()=>{
+    const result=await api("/api/level?path="+encodeURIComponent(path));
+    reset(result.data,result.path,result.version);status("Opened "+result.path,"good");
+  });
+}
+function refreshButtons(){
+  const has=!!state.data,preview=state.mode==="preview", b=state.busy;
+  for(const id of ["newLevel","refresh"])$(id).disabled=b||!state.boot;
+  for(const id of ["duplicateLevel","validate","save"])$(id).disabled=!has||preview||b;
+  const registered=registeredCategory();
+  $("register").textContent=registered?"Move level":"Register";
+  $("register").disabled=!state.path||dirty()||preview||b||(registered?state.boot.registry.data.categories.length<2:!state.boot?.registry.data.categories.length);
+  $("register").title=dirty()?"Save changes first":registered?"Move the saved level to another category":"Register the saved level";
+  $("orientation").disabled=b||!has;
+  $("undo").disabled=!state.undo.length||preview||b;$("redo").disabled=!state.redo.length||preview||b;
+  $("previewMode").disabled=!has||b;$("editMode").disabled=!has||b;
+  $("previewMode").classList.toggle("active",preview);$("editMode").classList.toggle("active",!preview);
+  $("resetPreview").hidden=!preview;$("hitboxesLabel").hidden=preview;
+  $("sceneName").textContent=state.data?.name||"Untitled level";$("dirty").textContent=dirty()?"Unsaved":state.path?"Saved":"";
+}
+function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderInspector();renderAssets();draw();}
+function requestFit(){fitPending=true;draw();}
+function viewportSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
+function fitScene(){
+  if(!state.data)return;
+  const {w,h}=viewportSize();
+  Object.assign(view,EditorModel.fitView(EditorModel.viewportFrame(w,h,state.orientation),state.data.scene_size));
+}
+function zoomAt(f,p){const native=G.inverse(p,view);view.scale=G.clamp(view.scale*f,.01,12);view.x=p.x-native.x*view.scale;view.y=p.y-native.y*view.scale;draw();}
+function shape(h){
+  ctx.beginPath();
+  if(h.type==="circle")ctx.arc(0,0,h.radius,0,Math.PI*2);
+  else if(h.type==="ellipse")ctx.ellipse(0,0,h.radius_x,h.radius_y,0,0,Math.PI*2);
+  else if(h.type==="rectangle")ctx.rect(-h.width/2,-h.height/2,h.width,h.height);
+  else if(h.points.length){ctx.moveTo(h.points[0].x,h.points[0].y);for(const p of h.points.slice(1))ctx.lineTo(p.x,p.y);ctx.closePath();}
+}
+function handles(t){
+  if(state.hitEdit){
+    const h=t.hitbox;
+    if(h.type==="polygon")return h.points.map((p,i)=>({x:p.x,y:p.y,index:i}));
+    const b=G.bounds(h);return h.type==="circle"?[{x:b.x,y:0}]:[{x:b.x,y:b.y}];
+  }
+  const d=spriteSize(t),b=d?{x:d.width/2,y:d.height/2}:G.bounds(t.hitbox);
+  return [{x:b.x,y:b.y}];
+}
+function draw(){
+  if(pendingDraw)return;pendingDraw=true;
+  requestAnimationFrame(()=>{
+    pendingDraw=false;const {w,h}=viewportSize();if(!w||!h)return;
+    const dpr=Math.min(2,devicePixelRatio||1);
+    if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);}
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+    if(!state.data)return;
+    if(fitPending){fitScene();fitPending=false;}
+    const data=state.data,s=data.scene_size,preview=state.mode==="preview";
+    $("zoom").textContent=Math.round(view.scale*100)+"%";
+    const frame=EditorModel.viewportFrame(w,h,state.orientation);
+    // Device view is an editor-only clipping frame with a contained scene.
+    if(state.orientation!=="scene"){
+      ctx.fillStyle="#bac8c0";ctx.fillRect(0,0,w,h);
+      ctx.fillStyle="#f8faf7";ctx.fillRect(frame.x,frame.y,frame.width,frame.height);
+      ctx.strokeStyle="#62766d";ctx.lineWidth=2;ctx.strokeRect(frame.x-1,frame.y-1,frame.width+2,frame.height+2);
+    }
+    ctx.save();ctx.beginPath();ctx.rect(frame.x,frame.y,frame.width,frame.height);ctx.clip();
+    ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);
+    ctx.fillStyle="#f5f2e7";ctx.fillRect(0,0,s.width,s.height);
+    ctx.save();ctx.beginPath();ctx.rect(0,0,s.width,s.height);ctx.clip();
+    const bg=image(data.background);if(ready(bg))ctx.drawImage(bg,0,0,s.width,s.height);
+    for(const t of data.targets){
+      if(preview&&state.found.has(t.id))continue;
+      const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
+      const img=image(t.sprite?.path),d=spriteSize(t);
+      if(ready(img)&&d)ctx.drawImage(img,-d.width/2,-d.height/2,d.width,d.height);
+      else{shape(t.hitbox);ctx.fillStyle=t.color||"#8ab29b";ctx.fill();}
+      if(!preview&&($("showHitboxes").checked||t.id===state.selected)){
+        shape(t.hitbox);ctx.lineWidth=(t.id===state.selected?2:1)/view.scale;
+        ctx.fillStyle=t.id===state.selected?"#2da66d31":"#4cae7730";ctx.strokeStyle=t.id===state.selected?"#075d39":"#608f75";ctx.fill();ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    const t=selected();
+    if(!preview&&t){
+      const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
+      if(!state.hitEdit){const d=spriteSize(t),b=d?{x:d.width/2,y:d.height/2}:G.bounds(t.hitbox);ctx.strokeStyle="#225b77";ctx.lineWidth=1.5/view.scale;ctx.setLineDash([5/view.scale,3/view.scale]);ctx.strokeRect(-b.x,-b.y,b.x*2,b.y*2);ctx.setLineDash([]);}
+      if(state.polygon){
+        const pts=state.polygon;ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.strokeStyle="#cf762b";ctx.lineWidth=2/view.scale;ctx.stroke();
+        for(const p of pts){ctx.fillStyle="#cf762b";ctx.fillRect(p.x-3/view.scale,p.y-3/view.scale,6/view.scale,6/view.scale);}
+      }else for(const handle of handles(t)){
+        const r=5/view.scale;ctx.fillStyle=handle.index===state.point?"#fbc06c":"#fff";ctx.strokeStyle="#215b45";ctx.lineWidth=1.5/view.scale;ctx.fillRect(handle.x-r,handle.y-r,r*2,r*2);ctx.strokeRect(handle.x-r,handle.y-r,r*2,r*2);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+    $("canvasNotice").hidden=!(state.polygon||preview);
+    $("canvasNotice").textContent=state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
+  });
+}
+function local(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
+function withinViewport(screen){const {w,h}=viewportSize();return EditorModel.insideFrame(screen,EditorModel.viewportFrame(w,h,state.orientation));}
+function inside(p){const s=state.data.scene_size;return p.x>=0&&p.y>=0&&p.x<=s.width&&p.y<=s.height;}
+function visualHit(p){
+  const s=state.data.scene_size;
+  for(const t of state.data.targets.slice().reverse()){
+    const c=G.center(t,s),r={x:p.x-c.x,y:p.y-c.y},d=spriteSize(t);
+    if((d&&Math.abs(r.x)<=d.width/2&&Math.abs(r.y)<=d.height/2)||G.contains(t.hitbox,r))return t;
+  }
+  return null;
+}
+canvas.addEventListener("pointerdown",e=>{
+  if(!state.data||state.busy||drag)return;
+  canvas.focus({preventScroll:true});
+  const screen=local(e),p=G.inverse(screen,view),t=selected();
+  if(e.button===1||space){e.preventDefault();canvas.setPointerCapture(e.pointerId);drag={type:"pan",screen,x:view.x,y:view.y};return;}
+  if(e.button!==0||!withinViewport(screen))return;
+  if(state.mode==="preview"){
+    if(!inside(p))return;
+    const hit=G.hit(state.data.targets,state.data.scene_size,p,state.found);
+    if(hit){state.found.add(hit.id);renderTargets();draw();status(state.found.size===state.data.targets.length?"Preview completed!":"Found "+hit.name,"good");}
+    else status("Preview: no exact hit.");
+    return;
+  }
+  if(t&&state.polygon){if(inside(p)){const c=G.center(t,state.data.scene_size);state.polygon.push({x:G.round(p.x-c.x),y:G.round(p.y-c.y)});draw();}return;}
+  if(t){
+    const c=G.center(t,state.data.scene_size);
+    const handle=handles(t).find(h=>Math.hypot(p.x-c.x-h.x,p.y-c.y-h.y)*view.scale<=12);
+    if(handle){canvas.setPointerCapture(e.pointerId);drag={type:state.hitEdit?"shape":"resize",before:snapshot(),t,c,handle,original:G.clone(t),start:p};state.point=handle.index??-1;return;}
+  }
+  if(!inside(p))return;
+  const target=visualHit(p);
+  if(!target){selectTarget(null);return;}
+  if(state.selected!==target.id){state.selected=target.id;state.point=-1;state.hitEdit=false;renderAll();}
+  const c=G.center(target,state.data.scene_size);canvas.setPointerCapture(e.pointerId);drag={type:"move",before:snapshot(),t:target,offset:{x:p.x-c.x,y:p.y-c.y}};
+});
+canvas.addEventListener("pointermove",e=>{
+  if(!state.data)return;
+  const screen=local(e),p=G.inverse(screen,view);$("coordinates").textContent=G.round(p.x,0)+", "+G.round(p.y,0)+" px";
+  if(!drag)return;
+  if(drag.type==="pan"){view.x=drag.x+screen.x-drag.screen.x;view.y=drag.y+screen.y-drag.screen.y;draw();return;}
+  const t=drag.t;
+  if(drag.type==="move")t.position=G.position({x:p.x-drag.offset.x,y:p.y-drag.offset.y},state.data.scene_size);
+  else{
+    const r={x:p.x-drag.c.x,y:p.y-drag.c.y};
+    if(drag.type==="resize"){
+      const start=Math.hypot(drag.start.x-drag.c.x,drag.start.y-drag.c.y),factor=Math.max(.02,Math.hypot(r.x,r.y)/Math.max(1,start));
+      t.hitbox=G.scaleHitbox(drag.original.hitbox,factor);
+      if(t.sprite){const img=image(t.sprite.path);t.sprite.width=G.round((drag.original.sprite.width??img.naturalWidth)*factor);t.sprite.height=G.round((drag.original.sprite.height??img.naturalHeight)*factor);}
+    }else{
+      const hb=t.hitbox;
+      if(hb.type==="polygon")hb.points[drag.handle.index]={x:G.round(r.x),y:G.round(r.y)};
+      else if(hb.type==="circle")hb.radius=G.round(Math.max(1,Math.hypot(r.x,r.y)));
+      else t.hitbox=G.fromBounds(hb.type,Math.abs(r.x),Math.abs(r.y));
+    }
+  }
+  draw();
+});
+function endDrag(cancel=false){
+  if(!drag)return;
+  if(drag.before){if(cancel){state.data=drag.before.data;state.selected=drag.before.selected;}else record(drag.before);}
+  drag=null;renderAll();
+}
+canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
+canvas.addEventListener("lostpointercapture",()=>endDrag());
+canvas.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.deltaY<0?1.12:1/1.12,local(e));},{passive:false});
+canvas.addEventListener("dragover",e=>{if(state.mode==="edit"){e.preventDefault();e.dataTransfer.dropEffect="copy";}});
+canvas.addEventListener("drop",e=>{e.preventDefault();const path=e.dataTransfer.getData("application/x-curious-eyes-object");if(state.boot.assets.object.includes(path)){const p=G.inverse(local(e),view);if(inside(p)&&withinViewport(local(e)))addObject(path,p);else status("Drop inside the scene.");}});
+new ResizeObserver(()=>requestFit()).observe($("stage"));
+function mode(value){state.mode=value;state.polygon=null;state.found.clear();renderAll();status(value==="preview"?"Tap objects to test exact hitboxes. Preview does not change progress or rewards.":"Editing level.");}
+$("editMode").onclick=()=>mode("edit");$("previewMode").onclick=()=>mode("preview");
+$("resetPreview").onclick=()=>{state.found.clear();renderAll();status("Preview reset.");};
+$("showHitboxes").onchange=draw;$("fit").onclick=requestFit;
+$("orientation").onchange=()=>{
+  if(drag)endDrag(true);
+  state.orientation=EditorModel.orientation($("orientation").value);
+  requestFit();
+  status(state.orientation==="scene"?"Full editor scene view.":state.orientation==="portrait"?"Portrait viewport (9:16). Level dimensions unchanged.":"Landscape viewport (16:9). Level dimensions unchanged.");
+};
+$("zoomIn").onclick=()=>zoomAt(1.25,{x:canvas.clientWidth/2,y:canvas.clientHeight/2});
+$("zoomOut").onclick=()=>zoomAt(.8,{x:canvas.clientWidth/2,y:canvas.clientHeight/2});
+$("backgroundTab").onclick=()=>{state.tab="background";renderAssets();};$("objectTab").onclick=()=>{state.tab="object";renderAssets();};
+$("search").oninput=renderAssets;
+$("newLevel").onclick=()=>{if(confirmLeave()){newLevel();renderLevelList();}};
+$("duplicateLevel").onclick=()=>{if(!dirty()||confirm("Duplicate current changes as a new level? The current file will not be saved.")){duplicateLevel();renderLevelList();}};
+
+$("undo").onclick=()=>history("undo","redo");$("redo").onclick=()=>history("redo","undo");
+function report(result,label){status(label+(result.warnings?.length?"\n"+result.warnings.join("\n"):""),"good");}
+$("validate").onclick=()=>busy(async()=>{status("Validating with Godot…");report(await api("/api/validate",{data:state.data}),"Godot validation passed.");});
+$("save").onclick=()=>busy(async()=>{
+  if(state.polygon)throw Error("Finish or cancel the polygon outline before saving.");
+  status("Validating and saving…");const result=await api("/api/save",{data:state.data,path:state.path,version:state.version});
+  state.path=result.path;state.version=result.version;state.saved=serialized();
+  const existing=state.boot.levels.findIndex(l=>l.path===state.path), summary={path:state.path,id:state.data.id,name:state.data.name};
+  if(existing<0)state.boot.levels.push(summary);else state.boot.levels[existing]=summary;
+  expandLevelGroup(registeredCategory());renderLevelList();renderAll();report(result,"Saved "+result.path);
+});
+$("refresh").onclick=()=>busy(async()=>{state.boot=await api("/api/bootstrap");images.clear();syncCategory();renderLevelList();renderAll();status("Assets and registry refreshed.","good");});
+$("register").onclick=()=>{
+  if(state.busy||dirty()||!state.path||state.mode!=="edit")return;
+  if(registeredCategory()){openMoveDialog();return;}
+  const select=$("registerCategory");select.replaceChildren();
+  for(const c of state.boot.registry.data.categories)select.append(new Option(c.name+(c.enabled===false?" (disabled)":"") ,c.id));
+  select.value=state.category;$("registrationStatus").textContent=state.path;$("registration").showModal();
+};
+$("confirmRegister").onclick=()=>busy(async()=>{
+  $("confirmRegister").disabled=true;
+  try{
+    const result=await api("/api/register",{path:state.path,version:state.version,category:$("registerCategory").value,enabled:$("registerEnabled").checked,registry_version:state.boot.registry.version});
+    state.boot.registry={data:result.data,version:result.version};syncCategory();expandLevelGroup(registeredCategory());
+    $("registration").close();renderMetadata();status(result.message,"good");
+  }catch(e){$("registrationStatus").textContent=e.message;throw e;}
+  finally{$("confirmRegister").disabled=false;}
+});
+function openMoveDialog(){
+  const source=registeredCategory();
+  if(!source||state.busy||dirty()||state.mode!=="edit")return;
+  moveContext={source:source.id,path:state.path,version:state.version,registry_version:state.boot.registry.version};
+  $("moveSource").textContent=state.data.name+" · Current category: "+source.name;
+  const select=$("moveCategory");select.replaceChildren(new Option("Choose destination…",""));
+  for(const c of state.boot.registry.data.categories.filter(c=>c.id!==source.id))
+    select.append(new Option(c.name+(c.enabled===false?" (disabled)":""),c.id));
+  select.value="";$("confirmMove").disabled=true;$("moveStatus").textContent="";
+  $("moveDialog").showModal();
+}
+$("moveCategory").onchange=()=>{
+  const destination=state.boot.registry.data.categories.find(c=>c.id===$("moveCategory").value);
+  $("confirmMove").disabled=!destination||state.busy;
+  $("moveStatus").textContent=destination?.enabled===false?"This category is disabled, so the level will not be available in the game until it is enabled.":"";
+};
+$("moveDialog").addEventListener("close",()=>{moveContext=null;});
+$("moveDialog").addEventListener("cancel",e=>{if(state.busy)e.preventDefault();});
+$("confirmMove").onclick=()=>busy(async()=>{
+  if(!moveContext||!$("moveCategory").value)return;
+  const destination=$("moveCategory").value;
+  $("confirmMove").disabled=true;$("cancelMove").disabled=true;$("moveCategory").disabled=true;
+  try{
+    const result=await api("/api/move-level",{path:moveContext.path,version:moveContext.version,registry_version:moveContext.registry_version,source_category:moveContext.source,category:destination});
+    state.boot.registry={data:result.data,version:result.version};
+    syncCategory();expandLevelGroup(registeredCategory());
+    $("moveDialog").close();
+    status(result.message,"good");
+  }catch(e){$("moveStatus").textContent=e.message;throw e;}
+  finally{$("cancelMove").disabled=false;$("moveCategory").disabled=false;$("confirmMove").disabled=false;}
+});
+window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});
+window.addEventListener("keydown",e=>{
+  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open)return;
+  if(e.code==="Space"&&document.activeElement?.tagName!=="BUTTON"){e.preventDefault();space=true;}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();history(e.shiftKey?"redo":"undo",e.shiftKey?"undo":"redo");}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();history("redo","undo");}
+  if(e.key==="Escape"){if(drag)endDrag(true);else if(state.polygon){state.polygon=null;renderAll();}}
+  if(e.key==="Delete"||e.key==="Backspace"){if(state.mode==="edit"){e.preventDefault();const t=selected();if(state.hitEdit&&t?.hitbox.type==="polygon"&&state.point>=0){if(t.hitbox.points.length>3)modify(()=>{t.hitbox.points.splice(state.point,1);state.point=-1;});}else deleteTarget();}}
+});
+window.addEventListener("keyup",e=>{if(e.code==="Space")space=false;});window.addEventListener("blur",()=>space=false);
+busy(async()=>{
+  state.boot=await api("/api/bootstrap");
+  state.orientation=EditorModel.orientation(state.boot.config.default_orientation);$("orientation").value=state.orientation;
+  if(state.boot.levels.length){const first=state.boot.levels[0];const result=await api("/api/level?path="+encodeURIComponent(first.path));reset(result.data,result.path,result.version);status("Opened "+result.path,"good");}else newLevel();
+  renderLevelList();
+});

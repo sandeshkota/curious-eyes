@@ -1,4 +1,3 @@
-
 {
   "schema_version": 1,
   "categories": [
@@ -36,6 +35,11 @@
 		{
 		  "id": "level_004",
 		  "path": "res://levels/level_004.json",
+		  "enabled": true
+		},
+		{
+		  "id": "level_005",
+		  "path": "res://levels/level_005.json",
 		  "enabled": true
 		}
 	  ]

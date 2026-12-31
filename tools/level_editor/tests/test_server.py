@@ -1,0 +1,247 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+import threading
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+import json
+import shutil
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from server import Project, Problem, Handler, ThreadingHTTPServer, patch_exports, encode, parse, EDITOR, ROOT
+
+
+class EditorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        (self.root / "project.godot").touch()
+        (self.root / "levels").mkdir()
+        for folder in ["assets/backgrounds", "assets/objects"]:
+            p = self.root / folder
+            p.mkdir(parents=True)
+            (p / "test.png").write_bytes(b"fixture")
+        self.registry = {"schema_version": 1, "categories": [{"id": "a", "name": "A", "levels": []}, {"id": "b", "name": "B", "levels": []}]}
+        (self.root / "levels/level_registry.json").write_bytes(encode(self.registry))
+        self.calls = []
+        self.errors = []
+        def validator(mode, data):
+            self.calls.append(mode)
+            return self.errors
+        self.project = Project(self.root, validator=validator)
+        self.data = {"schema_version": 1, "id": "level_test", "name": "Test", "level_number": 1, "difficulty": "beginner",
+                     "scene_size": {"width": 100, "height": 200}, "background": "res://assets/backgrounds/test.png",
+                     "targets": [{"id": "a", "name": "A", "color": "#ffffff", "position": {"x": .1, "y": .2},
+                                  "sprite": {"path": "res://assets/objects/test.png", "width": 10, "height": 20}, "hitbox": {"type": "circle", "radius": 5}}]}
+    def save(self, **kwargs):
+        return self.project.save({"data": self.data, **kwargs})
+    def registration(self, result, category="a"):
+        return {"path": result["path"], "version": result["version"], "category": category, "registry_version": self.project.registry_data()["version"], "enabled": True}
+    def test_save_and_backup(self):
+        saved = self.save()
+        self.assertEqual(self.project.read(saved["path"])["data"], self.data)
+        self.assertEqual(self.project.registry_data()["data"], self.registry)
+        old = self.project.read(saved["path"])
+        self.data["name"] = "Changed"
+        self.save(path=saved["path"], version=saved["version"])
+        backups = list(self.project.backups.rglob("*.bak"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(parse(backups[0].read_bytes()), old["data"])
+    def test_stale_and_existing(self):
+        saved = self.save()
+        with self.assertRaises(Problem): self.save()
+        with self.assertRaises(Problem): self.save(path=saved["path"], version="bad")
+        self.data["id"] = "changed"
+        with self.assertRaises(Problem): self.save(path=saved["path"], version=saved["version"])
+    def test_duplicate_id_different_path(self):
+        self.save()
+        with self.assertRaises(Problem): self.save(path="res://levels/another.json")
+    def test_validation_rejected_before_write(self):
+        self.errors = ["Invalid polygon"]
+        with self.assertRaises(Problem): self.save()
+        self.assertEqual(self.project.list_levels(), [])
+    def test_invalid_ids_and_paths(self):
+        for path in ("res://levels/../project.godot", "res://levels/level_registry.json", "res://levels/../../outside.json"):
+            with self.assertRaises(Problem): self.project.level_path(path)
+        self.data["id"] = "../illegal"
+        with self.assertRaises(Problem): self.save()
+    def test_asset_paths(self):
+        self.assertEqual(len(self.project.assets()["object"]), 1)
+        with self.assertRaises(Problem): self.project.asset_path("res://project.godot")
+        with self.assertRaises(Problem): self.project.asset_path("res://assets/objects/test.png", "background")
+        (self.root / "assets/objects/link.png").symlink_to(self.root / "project.godot")
+        with self.assertRaises(Problem): self.project.asset_path("res://assets/objects/link.png")
+    def test_register_and_idempotency(self):
+        saved = self.save()
+        req = self.registration(saved)
+        result = self.project.register(req)
+        self.assertEqual(result["data"]["categories"][0]["levels"][0]["id"], self.data["id"])
+        self.assertEqual(result["data"]["categories"][1]["levels"], [])
+        self.assertIn("registry", self.calls)
+        again = self.project.register(self.registration(saved))
+        self.assertTrue(again["unchanged"])
+        self.assertEqual(len(list(self.project.backups.rglob("*.bak"))), 1)
+        with self.assertRaises(Problem): self.project.register(self.registration(saved, "b"))
+    def move_request(self, saved, source="a", destination="b"):
+        return {**self.registration(saved, destination), "source_category": source}
+
+    def test_move_preserves_entry_and_level_file(self):
+        saved = self.save()
+        result = self.project.register({**self.registration(saved), "enabled": False})
+        data = result["data"]
+        original_entry = data["categories"][0]["levels"][0]
+        original_entry["future_metadata"] = {"custom": True}
+        data["categories"][1]["levels"].append({"id": "existing", "path": "res://levels/existing.json", "enabled": False})
+        self.project.registry.write_bytes(encode(data))
+        original_level = self.project.level_path(saved["path"]).read_bytes()
+        before_backup = self.project.registry.read_bytes()
+        result = self.project.move_level(self.move_request(saved))
+        self.assertEqual(result["data"]["categories"][0]["levels"], [])
+        self.assertEqual(result["data"]["categories"][1]["levels"][-1], original_entry)
+        self.assertEqual(result["data"]["categories"][1]["levels"][0]["id"], "existing")
+        self.assertEqual(self.project.level_path(saved["path"]).read_bytes(), original_level)
+        self.assertIn(before_backup, [p.read_bytes() for p in self.project.backups.rglob("*.bak")])
+        self.assertEqual(self.project.read(saved["path"])["version"], saved["version"])
+        self.assertEqual(self.calls[-2:], ["level", "registry"])
+
+    def test_move_same_category_is_noop(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        old = self.project.registry_data()
+        backup_count = len(list(self.project.backups.rglob("*.bak")))
+        result = self.project.move_level(self.move_request(saved, destination="a"))
+        self.assertTrue(result["unchanged"])
+        self.assertEqual(self.project.registry_data(), old)
+        self.assertEqual(len(list(self.project.backups.rglob("*.bak"))), backup_count)
+
+    def test_move_rejects_unregistered_and_stale_requests(self):
+        saved = self.save()
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.project.register(self.registration(saved))
+        old = self.project.registry_data()
+        for changes in ({"source_category": "b"}, {"category": "invalid"}, {"version": "bad"}, {"registry_version": "bad"}):
+            with self.assertRaises(Problem): self.project.move_level({**self.move_request(saved), **changes})
+        self.assertEqual(self.project.registry_data(), old)
+
+    def test_move_rejects_duplicate_or_mismatched_entry(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        data = self.project.registry_data()["data"]
+        duplicate = data["categories"][0]["levels"][0].copy()
+        data["categories"][1]["levels"].append(duplicate)
+        self.project.registry.write_bytes(encode(data))
+        before = self.project.registry_data()
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.assertEqual(self.project.registry_data(), before)
+        data["categories"][1]["levels"].clear()
+        data["categories"][0]["levels"][0]["id"] = "wrong_id"
+        self.project.registry.write_bytes(encode(data))
+        before = self.project.registry_data()
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.assertEqual(self.project.registry_data(), before)
+
+    def test_move_validator_failure(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        old = self.project.registry_data()
+        self.project.validator = lambda mode, data: ["Invalid registry"] if mode == "registry" else []
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.assertEqual(self.project.registry_data(), old)
+
+    def test_move_rejects_external_change_during_validation(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        external = self.project.registry_data()["data"]
+        external["categories"][0]["name"] = "Changed externally"
+        def validator(mode, data):
+            if mode == "registry":
+                self.project.registry.write_bytes(encode(external))
+            return []
+        self.project.validator = validator
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.assertEqual(self.project.registry_data()["data"], external)
+
+    def test_move_rejects_level_change_during_validation(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        before = self.project.registry_data()
+        def validator(mode, data):
+            if mode == "registry":
+                self.project.level_path(saved["path"]).write_bytes(encode({**self.data, "name": "External edit"}))
+            return []
+        self.project.validator = validator
+        with self.assertRaises(Problem): self.project.move_level(self.move_request(saved))
+        self.assertEqual(self.project.registry_data(), before)
+
+    def test_register_requires_current_tokens(self):
+        saved = self.save()
+        req = self.registration(saved)
+        with self.assertRaises(Problem): self.project.register({**req, "category": "missing"})
+        with self.assertRaises(Problem): self.project.register({**req, "registry_version": "bad"})
+        with self.assertRaises(Problem): self.project.register({**req, "version": "bad"})
+        self.assertEqual(self.project.registry_data()["data"], self.registry)
+    def test_register_validator_failure(self):
+        saved = self.save()
+        self.project.validator = lambda mode, data: ["Invalid registry"] if mode == "registry" else []
+        with self.assertRaises(Problem): self.project.register(self.registration(saved))
+        self.assertEqual(self.project.registry_data()["data"], self.registry)
+    def test_unknown_properties_preserved(self):
+        self.data["future_property"] = {"custom": 1}
+        saved = self.save()
+        self.assertEqual(self.project.read(saved["path"])["data"]["future_property"], {"custom": 1})
+    def test_export_patch(self):
+        source = '[preset.0]\nname="Web"\nexclude_filter="old/*"\n[preset.0.options]\ncustom="stay"\n[preset.1]\nname="Android"\ninclude_filter="*.json"\n[preset.1.options]\nkeystore/debug="secret"\n'
+        patched, count = patch_exports(source)
+        self.assertEqual(count, 2)
+        self.assertIn('exclude_filter="old/*,tools/level_editor/*"', patched)
+        self.assertEqual(patched.count("tools/level_editor/*"), 2)
+        self.assertIn('keystore/debug="secret"', patched)
+        self.assertIn('include_filter="*.json"', patched)
+        self.assertEqual(patch_exports(patched)[0], patched)
+        (self.root / "export_presets.cfg").write_text(source)
+        self.assertFalse(self.project.exports()["ok"])
+        self.assertTrue(self.project.exports(True)["changed"])
+        self.assertTrue(self.project.exports()["ok"])
+        self.assertEqual(len(list(self.project.backups.rglob("*.bak"))), 1)
+    def test_HTTP(self):
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        srv.project = self.project
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        url = "http://127.0.0.1:" + str(srv.server_port)
+        with urlopen(url+"/api/bootstrap") as res:
+            self.assertEqual(json.load(res)["assets"]["object"], ["res://assets/objects/test.png"])
+        with urlopen(Request(url+"/api/save", data=encode({"data":self.data}), headers={"Content-Type":"application/json"}), timeout=5) as res:
+            self.assertTrue(json.load(res)["ok"])
+        saved = self.project.read("res://levels/level_test.json")
+        self.project.register(self.registration(saved))
+        with urlopen(Request(url+"/api/move-level", data=encode(self.move_request(saved)), headers={"Content-Type":"application/json"}), timeout=5) as res:
+            result = json.load(res)
+            self.assertEqual(result["data"]["categories"][1]["levels"][0]["id"], self.data["id"])
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(url+"/api/save", data=encode({"data":self.data}), headers={"Content-Type":"application/json", "Origin":"https://other.example"}))
+        self.assertEqual(error.exception.code, 403)
+        with self.assertRaises(HTTPError):
+            urlopen(url+"/api/asset?path=res://project.godot")
+
+
+class RealGodotTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("godot") or shutil.which("godot4") or Path("/Applications/Godot.app/Contents/MacOS/Godot").is_file(), "Godot not installed")
+    def test_actual_validator(self):
+        project = Project(ROOT)
+        for entry in project.list_levels():
+            with self.subTest(level=entry["id"]):
+                data = project.read(entry["path"])["data"]
+                self.assertTrue(project.verify_level(data)["ok"])
+        self.assertEqual(project.godot_validate("registry", project.registry_data()["data"]), [])
+        data = project.read("res://levels/level_001.json")["data"]
+        data["targets"][0]["hitbox"]["radius"] = -1
+        self.assertTrue(project.godot_validate("level", data))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
