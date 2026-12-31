@@ -1,0 +1,17 @@
+[gd_resource type="Resource" format=3 uid="uid://cauqrplulvu86"]
+
+[ext_resource type="Script" uid="uid://c0abbf67jm4sc" path="res://scripts/core/game_config.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+initial_radius = 6.0
+maximum_radius = 12.0
+hold_duration = 0.1
+fade_duration = 0.1
+correct_fill = Color(0.6666667, 0.79607844, 0.627451, 0)
+correct_border = Color(0.3254902, 0.79607844, 0.42745098, 1)
+incorrect_fill = Color(0.8392157, 0.5647059, 0.5294118, 0)
+incorrect_border = Color(0.92941177, 0.41960785, 0.3882353, 1)
+ripple_ring_spacing = 5.0
+ripple_ring_opacity = 1.0
+ripple_ring_thickness = 2.0

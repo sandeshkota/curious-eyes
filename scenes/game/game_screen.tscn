@@ -8,6 +8,8 @@
 [ext_resource type="Script" uid="uid://boa8jy054rwk7" path="res://scripts/game/hitbox_debug_overlay.gd" id="6_xuyhh"]
 [ext_resource type="PackedScene" uid="uid://b3kufcypoxf8d" path="res://scenes/components/level_error_overlay.tscn" id="7_6qx3b"]
 
+[ext_resource type="Script" path="res://scripts/game/tap_feedback_controller.gd" id="8_tap_feedback"]
+
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
 
@@ -120,6 +122,10 @@ mouse_filter = 2
 centered = false
 
 [node name="TargetLayer" type="Node2D" parent="MainLayout/PlayArea/SceneContent" unique_id=837593582]
+
+[node name="TapFeedbackController" type="Node2D" parent="MainLayout/PlayArea"]
+z_index = 2
+script = ExtResource("8_tap_feedback")
 
 [node name="TargetTray" type="PanelContainer" parent="MainLayout" unique_id=747959932]
 custom_minimum_size = Vector2(0, 200)

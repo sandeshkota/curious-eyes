@@ -25,6 +25,7 @@ enum CompletionState {
 @onready var top_bar = $MainLayout/TopBarMargin/TopBar
 @onready var completion_overlay = $LevelCompleteOverlay
 @onready var target_input_controller: TargetInputController = $TargetInputController
+@onready var tap_feedback_controller = $MainLayout/PlayArea/TapFeedbackController
 @onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 @onready var error_overlay = $LevelErrorOverlay
 @onready var back_button: Button = $BackButton
@@ -70,6 +71,10 @@ func _ready() -> void:
 
 	target_input_controller.tap_processed.connect(
 		hitbox_debug_overlay.record_tap
+	)
+
+	target_input_controller.tap_processed.connect(
+		_on_tap_feedback_processed
 	)
 
 	target_input_controller.input_enabled = false
@@ -311,6 +316,8 @@ func _complete_level() -> void:
 	if error_overlay.visible:
 		return
 
+	tap_feedback_controller.clear_feedback()
+
 	if is_category_completed():
 
 		var category: Dictionary = \
@@ -417,6 +424,8 @@ func _unload_level() -> void:
 
 func _reset_gameplay_state() -> void:
 
+	tap_feedback_controller.clear_feedback()
+
 	_reset_exit_controls()
 
 	# Invalidate callbacks from the previous session.
@@ -453,6 +462,8 @@ func _reset_gameplay_state() -> void:
 
 
 func _show_loading_error() -> void:
+
+	tap_feedback_controller.clear_feedback()
 
 	target_input_controller.input_enabled = false
 
@@ -631,6 +642,7 @@ func _on_back_pressed() -> void:
 
 	_exit_input_was_enabled = target_input_controller.input_enabled
 	target_input_controller.input_enabled = false
+	tap_feedback_controller.clear_feedback()
 
 	# Warn only when leaving an unfinished, partially played level.
 	if not is_level_completed and not found_objects.is_empty() and not error_overlay.visible:
@@ -699,3 +711,13 @@ func _leave_game() -> void:
 	exit_leave_button.text = "Try Again"
 	exit_confirmation.show()
 	exit_stay_button.grab_focus()
+
+
+# Only resolved gameplay taps reach this handler. The last successful
+# tap still receives feedback even when completion has disabled input.
+func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String) -> void:
+	if _exit_pending or exit_confirmation.visible or error_overlay.visible:
+		return
+	if is_level_completed and selected_id.is_empty():
+		return
+	tap_feedback_controller.show_feedback(viewport_position, not selected_id.is_empty())
