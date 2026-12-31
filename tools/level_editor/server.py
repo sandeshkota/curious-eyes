@@ -202,10 +202,14 @@ class Project:
         except (OSError, subprocess.TimeoutExpired) as e:
             raise Problem("Godot validation could not run: " + str(e), 503) from e
         for line in reversed(result.stdout.splitlines()):
+            if kind == "preview" and line.startswith("CE_EDITOR_PREVIEW ") and result.returncode == 0 and "SCRIPT ERROR:" not in result.stderr:
+                return parse(line[len("CE_EDITOR_PREVIEW "):])
             if line.startswith(MARKER):
                 errors = parse(line[len(MARKER):])
                 if not errors and (result.returncode != 0 or "SCRIPT ERROR:" in result.stderr):
                     break
+                if kind == "preview":
+                    raise Problem("Preview validation failed", 422, errors)
                 return errors
         raise Problem("Godot validation failed to start or finish. Import the project in Godot first.", 503,
                       [result.stderr[-3000:] or result.stdout[-3000:]])
@@ -223,7 +227,8 @@ class Project:
         errors = self.validator("level", data)
         if errors:
             raise Problem("Level validation failed", 422, errors)
-        count = len(data["targets"])
+        config = data.get("randomization", {})
+        count = int(config.get("target_count", len(data["targets"]))) if config.get("enabled") else len(data["targets"])
         profile = self.difficulty_profiles().get(str(data.get("difficulty", "")).strip().lower(), {})
         if not isinstance(profile, dict):
             profile = {}
@@ -643,6 +648,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise Problem("Expected JSON object")
                 if url.path == "/api/validate":
                     self.respond(p.verify_level(body.get("data")))
+                elif url.path == "/api/preview":
+                    p.verify_level(body.get("data"))
+                    self.respond(p.godot_validate("preview", {"data": body["data"], "previous": body.get("previous", {})}))
                 elif url.path == "/api/save":
                     self.respond(p.save(body))
                 elif url.path == "/api/register":

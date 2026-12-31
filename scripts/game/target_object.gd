@@ -117,7 +117,7 @@ func find_object() -> void:
 	_found_tween = create_tween()
 	_found_tween.set_parallel(true)
 	_found_tween.tween_property(self, "modulate:a", 0.0, 0.25)
-	_found_tween.tween_property(self, "scale", Vector2(0.8, 0.8), 0.25)
+	_found_tween.tween_property(self, "scale", scale * 0.8, 0.25)
 	_found_tween.finished.connect(_finish_discovery)
 
 

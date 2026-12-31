@@ -2,6 +2,7 @@
 class_name LevelValidator
 extends RefCounted
 
+const REPLAY = preload("res://scripts/core/replay_layout.gd")
 const REGISTRY_SCHEMA_VERSION: int = 1
 const LEVEL_SCHEMA_VERSION: int = 1
 
@@ -285,6 +286,11 @@ static func validate_level(
 	else:
 		_validate_targets(targets, errors)
 
+	if errors.is_empty():
+		for target in targets:
+			if target.has("_placement_scale") or target.has("_placement_rotation"):
+				errors.append("Reserved runtime placement properties are not allowed in authored levels")
+		errors.append_array(REPLAY.validate(data))
 	return errors
 
 	return errors

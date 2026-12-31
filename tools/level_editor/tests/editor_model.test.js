@@ -64,3 +64,10 @@ test("fit preserves native scene coordinates, visible scene and pointer transfor
   }
   assert.deepEqual(scene,copy);
 });
+test("randomized preview uses inverse scale and rotation, skips found objects",()=>{
+  const target={id:"a",position:{x:.5,y:.5},hitbox:{type:"rectangle",width:20,height:4},_placement_scale:2,_placement_rotation:90};
+  const size={width:100,height:100};
+  assert.equal(M.previewHit([target],size,{x:50,y:67},new Set(),G),target);
+  assert.equal(M.previewHit([target],size,{x:67,y:50},new Set(),G),null);
+  assert.equal(M.previewHit([target],size,{x:50,y:67},new Set(["a"]),G),null);
+});

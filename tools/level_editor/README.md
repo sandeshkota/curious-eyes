@@ -198,3 +198,10 @@ legacy labels preserve the original game settings. Blank fields in the Hints
 and Adaptive touch overrides groups inherit the selected profile. See
 `docs/step71_72_difficulty_and_sessions.md` for the complete schema, session
 recovery behavior and test instructions.
+
+## Step 73 replay randomization
+Use **Replay randomization** in level metadata to choose a distinct object pool
+size for each game. Select a target and use **Alternative hiding spots** to add
+approved locations, scale and rotation. **Preview → New arrangement** runs the
+same safe layout generator used by the game. See
+[Step 73 installation and authoring guide](../../docs/step73_replay_and_launcher.md).

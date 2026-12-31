@@ -71,6 +71,9 @@ func _build_guide() -> void:
 
 
 # This scene never calls LevelManager.select_level or loads a normal level.
+func _uses_player_difficulty() -> bool:
+	return false
+
 func _load_selected_level(_resume_saved: bool = true) -> bool:
 	_finished = false
 	_unavailable = false

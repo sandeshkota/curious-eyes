@@ -16,6 +16,8 @@ const DEFAULTS = {
 	"soft_scene": false,
 	"break_reminders": false
 }
+const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
+var difficulty_mode: String = "original"
 var settings: Dictionary = DEFAULTS.duplicate()
 var volumes: Dictionary = VOLUME_DEFAULTS.duplicate()
 var audio_manager: Node
@@ -52,7 +54,13 @@ func play_effect(event_id: String) -> bool:
 	return audio_manager.play_effect(event_id) if is_instance_valid(audio_manager) else false
 
 
+func set_difficulty(mode: String) -> bool:
+	if not DIFFICULTY.valid_mode(mode):
+		return false
+	return _commit(settings.duplicate(), -1, {}, mode)
+
 func reload_settings() -> void:
+	difficulty_mode = "original"
 	settings = DEFAULTS.duplicate()
 	volumes = VOLUME_DEFAULTS.duplicate()
 	tutorial_seen_revision = 0
@@ -61,6 +69,9 @@ func reload_settings() -> void:
 	var cfg := ConfigFile.new()
 	var err := cfg.load(save_path)
 	if err == OK and cfg.get_value("meta", "version", 0) == 1:
+		var mode: Variant = cfg.get_value("gameplay", "difficulty", "original")
+		if DIFFICULTY.valid_mode(mode):
+			difficulty_mode = mode
 		for key in DEFAULTS:
 			var value: Variant = cfg.get_value("preferences", key, DEFAULTS[key])
 			if value is bool:
@@ -85,7 +96,7 @@ func set_preference(key: String, value: bool) -> bool:
 	return _commit(next)
 
 func reset_defaults() -> bool:
-	return _commit(DEFAULTS.duplicate(), -1, VOLUME_DEFAULTS.duplicate())
+	return _commit(DEFAULTS.duplicate(), -1, VOLUME_DEFAULTS.duplicate(), "original")
 
 func has_seen_tutorial(revision: int) -> bool:
 	return maxi(tutorial_seen_revision, _session_tutorial_revision) >= revision
@@ -103,10 +114,12 @@ func mark_tutorial_seen(revision: int) -> bool:
 	return _commit(settings.duplicate(), revision)
 
 
-func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary = {}) -> bool:
+func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary = {}, next_mode: String = "") -> bool:
 	last_error = ""
 	var cfg := ConfigFile.new()
 	var revision := tutorial_seen_revision if seen_revision < 0 else maxi(tutorial_seen_revision, seen_revision)
+	var saved_mode := difficulty_mode if next_mode.is_empty() else next_mode
+	cfg.set_value("gameplay", "difficulty", saved_mode)
 	cfg.set_value("meta", "version", 1)
 	cfg.set_value("onboarding", "seen_revision", revision)
 	for key in DEFAULTS:
@@ -119,6 +132,7 @@ func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary
 		last_error = "Couldn't save settings. Please try again."
 		return false
 	settings = next
+	difficulty_mode = saved_mode
 	volumes = saved_volumes.duplicate()
 	tutorial_seen_revision = revision
 	_session_tutorial_revision = maxi(_session_tutorial_revision, revision)

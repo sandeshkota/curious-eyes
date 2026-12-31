@@ -13,6 +13,11 @@ const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
+const REPLAY = preload("res://scripts/core/replay_layout.gd")
+var _source_level: Dictionary = {}
+var session_layout: Dictionary = {}
+var session_mode: String = "original"
+var _last_layouts: Dictionary = {}
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const COMFORT_REMINDER = preload("res://scripts/ui/comfort_reminder.gd")
 
@@ -145,23 +150,36 @@ func load_level(
 		push_error("Unable to load requested level: " + file_path)
 		return false
 
-	if not _apply_validated_level(new_level):
+	var saved: Dictionary = ProgressManager.session_for(new_level) if resume_saved and _supports_sessions() else {}
+	if not _apply_validated_level(new_level, saved):
 		return false
 	if resume_saved:
-		_restore_saved_session()
+		_restore_saved_session(saved)
 	return true
 
 
 # Shared setup for regular levels and the isolated, validated practice session.
-func _apply_validated_level(new_level: Dictionary) -> bool:
+func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}) -> bool:
+	var layout: Dictionary = saved.get("layout", {})
+	if REPLAY.enabled(new_level):
+		if saved.is_empty():
+			layout = REPLAY.generate(new_level, randi(), _last_layouts.get(new_level["id"], {}))
+		if not REPLAY.valid_layout(new_level, layout):
+			return false
+	var mode: String = saved.get("mode", SettingsManager.difficulty_mode if _uses_player_difficulty() else "original")
 	# Remove the previous level and reset state.
 
 	_unload_level()
 
 	# Assign validated level data.
 
-	current_level = new_level
-	difficulty = DIFFICULTY.resolve(current_level, int(hint_controller.config.hints_per_level), _base_touch_target, _base_touch_padding)
+	_source_level = new_level
+	session_layout = layout
+	session_mode = mode
+	if REPLAY.enabled(new_level):
+		_last_layouts[new_level["id"]] = layout.duplicate()
+	current_level = REPLAY.materialize(new_level, layout)
+	difficulty = DIFFICULTY.resolve(current_level, int(hint_controller.config.hints_per_level), _base_touch_target, _base_touch_padding, mode)
 	target_input_controller.minimum_touch_target = float(difficulty["touch_target"])
 	target_input_controller.maximum_touch_padding = float(difficulty["touch_padding"])
 
@@ -207,9 +225,9 @@ func _apply_validated_level(new_level: Dictionary) -> bool:
 
 	target_input_controller.input_enabled = true
 	_refresh_zoom_controls()
-	hint_controller.reset_session(current_level)
+	hint_controller.reset_session(current_level, session_mode)
 	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
-	_session_fingerprint = SESSION_CODEC.fingerprint(current_level) if _session_enabled else ""
+	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode) if _session_enabled else ""
 	back_button.text = "Pause" if _session_enabled else "Back"
 	if is_instance_valid(SettingsManager.audio_manager):
 		SettingsManager.audio_manager.level_started()
@@ -229,6 +247,8 @@ func create_target(data: Dictionary) -> void:
 	var target = TARGET_OBJECT_SCENE.instantiate()
 
 	target.configure(data)
+	target.scale = Vector2.ONE * float(data.get("_placement_scale", 1.0))
+	target.rotation_degrees = float(data.get("_placement_rotation", 0.0))
 	target.set_reduced_motion(SettingsManager.enabled("reduced_motion"))
 
 	var normalized_position := Vector2(
@@ -567,6 +587,9 @@ func _unload_level() -> void:
 	# Release level configuration.
 
 	current_level = {}
+	_source_level = {}
+	session_layout = {}
+	session_mode = "original"
 
 
 func _reset_gameplay_state() -> void:
@@ -1059,6 +1082,9 @@ func _on_hint_navigation_changed(_previous: String, _current: String) -> void:
 	_refresh_hint_button.call_deferred()
 
 	
+func _uses_player_difficulty() -> bool:
+	return true
+
 func _supports_sessions() -> bool:
 	return bool(COMFORT_CONFIG.unfinished_sessions_enabled)
 
@@ -1073,11 +1099,11 @@ func _checkpoint_session(force: bool = false) -> bool:
 		_view_dirty = false
 		return true
 	var view: Dictionary = scene_zoom.snapshot_view()
-	var row := {"fingerprint": _session_fingerprint, "found": found_objects.keys(),
+	var row := {"mode": session_mode, "layout": session_layout.duplicate(), "fingerprint": _session_fingerprint, "found": found_objects.keys(),
 		"hinted": hint_controller.hinted_ids(), "hints_used": hint_controller.hints_used,
 		"elapsed": elapsed_seconds, "zoom": view["zoom"], "center": view["center"],
 		"updated": Time.get_unix_time_from_system()}
-	var ok: bool = ProgressManager.record_session(current_level, row)
+	var ok: bool = ProgressManager.record_session(_source_level, row)
 	if force and ok:
 		ok = ProgressManager.flush_progress()
 	_checkpoint_age = 0.0
@@ -1086,10 +1112,11 @@ func _checkpoint_session(force: bool = false) -> bool:
 	return ok
 
 
-func _restore_saved_session() -> void:
+func _restore_saved_session(row: Dictionary = {}) -> void:
 	if not _session_enabled:
 		return
-	var row: Dictionary = ProgressManager.session_for(current_level)
+	if row.is_empty():
+		row = ProgressManager.session_for(_source_level)
 	if row.is_empty():
 		return
 	_restoring_session = true

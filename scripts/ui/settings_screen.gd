@@ -2,6 +2,9 @@ extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const DANGER_COLOR = Color("#9C4D43")
+const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
+var difficulty_selector: OptionButton
+var difficulty_description: Label
 var toggles: Dictionary = {}
 var volume_sliders: Dictionary = {}
 var volume_labels: Dictionary = {}
@@ -47,6 +50,7 @@ func _ready() -> void:
 	scroll.add_child(content)
 
 	content.add_child(_label("Gameplay", 34))
+	_add_difficulty(content)
 	_add_toggle(content, "tap_feedback", "Tap feedback", "Show gentle visual feedback when tapping objects.")
 	_add_toggle(content, "adaptive_touch", "Touch assistance", "Make small objects easier to select on touchscreens.")
 	_add_toggle(content, "miss_feedback", "Wrong-tap feedback", "Show feedback for taps that miss an object. Requires tap feedback.")
@@ -106,6 +110,44 @@ func _action_button(text: String) -> Button:
 	UI_STYLE.apply_secondary_button(button)
 	return button
 
+
+func _add_difficulty(parent: VBoxContainer) -> void:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UI_STYLE.create_button_style(Color("#FFFCF4"), Color("#DED7CA"), 24))
+	parent.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 12)
+	card.add_child(column)
+	column.add_child(_label("Difficulty", 36))
+	difficulty_selector = OptionButton.new()
+	difficulty_selector.name = "DifficultySelector"
+	difficulty_selector.custom_minimum_size.y = 104
+	difficulty_selector.add_theme_font_size_override("font_size", 36)
+	difficulty_selector.accessibility_name = "Game difficulty"
+	UI_STYLE.apply_secondary_button(difficulty_selector)
+	difficulty_selector.add_item("Original")
+	difficulty_selector.set_item_metadata(0, "original")
+	for id in DIFFICULTY.profiles:
+		if DIFFICULTY.profiles[id] is Dictionary:
+			difficulty_selector.add_item(str(DIFFICULTY.profiles[id].get("label", id)))
+			difficulty_selector.set_item_metadata(difficulty_selector.item_count - 1, str(id))
+	var popup := difficulty_selector.get_popup()
+	popup.add_theme_font_size_override("font_size", 36)
+	popup.add_theme_constant_override("v_separation", 32)
+	column.add_child(difficulty_selector)
+	difficulty_description = _label("", 28, true)
+	column.add_child(difficulty_description)
+	difficulty_selector.item_selected.connect(_difficulty_changed)
+
+func _difficulty_changed(index: int) -> void:
+	if reset_confirmation.visible:
+		_refresh()
+		return
+	if SettingsManager.set_difficulty(str(difficulty_selector.get_item_metadata(index))):
+		_set_status("Difficulty saved for new games. Resuming keeps its original difficulty.")
+	else:
+		_refresh()
+		_set_status(SettingsManager.last_error)
 
 func _add_toggle(parent: VBoxContainer, key: String, title: String, description: String) -> void:
 	var card := PanelContainer.new()
@@ -220,6 +262,15 @@ func _style_danger(button: Button) -> void:
 
 
 func _refresh() -> void:
+	for i in difficulty_selector.item_count:
+		if difficulty_selector.get_item_metadata(i) == SettingsManager.difficulty_mode:
+			difficulty_selector.select(i)
+	var mode: String = SettingsManager.difficulty_mode
+	if mode == "original":
+		difficulty_description.text = "Use each scene's original rules. Changes apply to new games, not unfinished ones."
+	else:
+		var rules: Dictionary = DIFFICULTY.resolve({}, 3, 48.0, 24.0, mode)
+		difficulty_description.text = "%d hints per game · %s touch assistance. Applies to new games." % [rules["hints"], "Generous" if mode == "relaxed" else ("Standard" if mode == "explorer" else "Precise")]
 	for key in toggles:
 		var active: bool = SettingsManager.enabled(key)
 		toggles[key].set_pressed_no_signal(active)
@@ -299,6 +350,7 @@ func _fit_reset_panel() -> void:
 
 
 func _set_options_disabled(disabled: bool) -> void:
+	difficulty_selector.disabled = disabled
 	for key in toggles:
 		toggles[key].disabled = disabled
 	for key in volume_sliders:

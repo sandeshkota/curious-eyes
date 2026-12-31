@@ -17,7 +17,12 @@ func display_name(level: Dictionary) -> String:
 		return legacy.capitalize() if not legacy.is_empty() else "Classic"
 	return str(profiles[id].get("label", id.capitalize()))
 
-func resolve(level: Dictionary, fallback_hints: int, fallback_target: float = 48.0, fallback_padding: float = 24.0) -> Dictionary:
+func valid_mode(mode: Variant) -> bool:
+	return mode is String and (mode == "original" or profiles.get(mode) is Dictionary)
+
+func resolve(level: Dictionary, fallback_hints: int, fallback_target: float = 48.0, fallback_padding: float = 24.0, mode: String = "original") -> Dictionary:
+	if mode != "original" and valid_mode(mode):
+		level = {"difficulty": mode}
 	var id := profile_id(level)
 	var profile: Dictionary = profiles.get(id, {})
 	return {

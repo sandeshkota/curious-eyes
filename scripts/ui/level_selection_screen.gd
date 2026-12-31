@@ -3,15 +3,12 @@ extends Control
 signal level_selected(category_id: String, level_id: String)
 
 const LEVEL_CARD_SCENE = preload("res://scenes/components/level_card.tscn")
-const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 
 # Leave empty to preview the first enabled category when running this scene alone.
 @export var category_id: String = ""
 
 var _is_starting_game: bool = false
-var difficulty_filter: OptionButton
-var filter_id: String = ""
 
 @onready var back_button: Button = $MainMargin/MainLayout/Header/BackButton
 @onready var category_name_label: Label = $MainMargin/MainLayout/TitleContainer/CategoryName
@@ -22,7 +19,6 @@ var filter_id: String = ""
 
 func _ready() -> void:
 	_apply_visual_style()
-	_build_filter()
 	back_button.pressed.connect(_on_back_pressed)
 	# Context must already be set before the destination scene enters the tree.
 	# Preserve the exported category ID for direct F6 preview when no context exists.
@@ -78,8 +74,6 @@ func populate_levels() -> void:
 		var level_id: String = str(entry.get("id", ""))
 		var path: String = str(entry.get("path", ""))
 		var metadata: Dictionary = _read_level_metadata(path, level_id)
-		if not filter_id.is_empty() and (metadata.is_empty() or metadata["profile"] != filter_id):
-			continue
 		var card = LEVEL_CARD_SCENE.instantiate()
 
 		if metadata.is_empty():
@@ -95,7 +89,6 @@ func populate_levels() -> void:
 			)
 
 		if not metadata.is_empty():
-			card.set_difficulty(str(metadata["difficulty_label"]))
 			var session: Dictionary = metadata["session"]
 			if not session.is_empty():
 				card.set_unfinished(session["found"].size(), int(metadata["target_count"]))
@@ -103,8 +96,6 @@ func populate_levels() -> void:
 		card.level_selected.connect(_on_level_selected)
 		level_list.add_child(card)
 
-	if level_list.get_child_count() == 0:
-		_show_status("No levels match this difficulty.")
 	print("Levels displayed: ", category_id, " / ", level_list.get_child_count())
 
 
@@ -140,15 +131,14 @@ func _read_level_metadata(path: String, expected_id: String) -> Dictionary:
 		push_warning("Invalid level preview name: " + path)
 		return {}
 
+	var session: Dictionary = ProgressManager.session_for(data)
 	var background: Variant = data.get("background", "")
 	return {
 		"level_number": int(number),
 		"name": title,
 		"background": background if background is String else "",
-		"profile": DIFFICULTY.profile_id(data),
-		"difficulty_label": DIFFICULTY.display_name(data),
-		"session": ProgressManager.session_for(data),
-		"target_count": data["targets"].size() if data.get("targets") is Array else 0
+		"session": session,
+		"target_count": session["layout"].size() if not session.is_empty() and not session["layout"].is_empty() else (data["targets"].size() if data.get("targets") is Array else 0)
 	}
 
 
@@ -195,7 +185,6 @@ func _on_level_selected(level_id: String) -> void:
 func _set_launch_pending(pending: bool) -> void:
 	_is_starting_game = pending
 	back_button.disabled = pending
-	difficulty_filter.disabled = pending
 	for card in level_list.get_children():
 		card.play_button.disabled = pending or not card.available or card.locked or card.level_id.is_empty()
 
@@ -224,28 +213,3 @@ func _apply_visual_style() -> void:
 	)
 	category_name_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
 	status_label.add_theme_color_override("font_color", UI_STYLE.ERROR_TEXT)
-
-
-func _build_filter() -> void:
-	difficulty_filter = OptionButton.new()
-	difficulty_filter.name = "DifficultyFilter"
-	difficulty_filter.custom_minimum_size = Vector2(300, 96)
-	difficulty_filter.add_theme_font_size_override("font_size", 28)
-	difficulty_filter.tooltip_text = "Filter levels by difficulty"
-	difficulty_filter.accessibility_name = difficulty_filter.tooltip_text
-	UI_STYLE.apply_secondary_button(difficulty_filter)
-	difficulty_filter.add_item("All difficulties")
-	difficulty_filter.set_item_metadata(0, "")
-	for id in DIFFICULTY.profiles:
-		if DIFFICULTY.profiles[id] is Dictionary:
-			difficulty_filter.add_item(str(DIFFICULTY.profiles[id].get("label", str(id).capitalize())))
-			difficulty_filter.set_item_metadata(difficulty_filter.item_count - 1, str(id))
-	difficulty_filter.add_item("Classic")
-	difficulty_filter.set_item_metadata(difficulty_filter.item_count - 1, "classic")
-	difficulty_filter.get_popup().add_theme_font_size_override("font_size", 30)
-	back_button.get_parent().add_child(difficulty_filter)
-	difficulty_filter.item_selected.connect(func(index: int):
-		if not _is_starting_game:
-			filter_id = str(difficulty_filter.get_item_metadata(index))
-			populate_levels()
-	)

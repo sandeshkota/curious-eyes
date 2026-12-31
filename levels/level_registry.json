@@ -1,43 +1,48 @@
 {
   "schema_version": 1,
   "categories": [
-	{
-	  "id": "everyday_world",
-	  "name": "Everyday World",
-	  "description": "Discover hidden objects in familiar places.",
-	  "thumbnail": null,
-	  "enabled": true,
-	  "levels": [
-		{
-		  "id": "level_001",
-		  "path": "res://levels/level_001.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_002",
-		  "path": "res://levels/level_002.json",
-		  "enabled": true
-		}
-	  ]
-	},
-	{
-	  "id": "nature_adventures",
-	  "name": "Nature Adventures",
-	  "description": "Explore the wonders of the natural world.",
-	  "thumbnail": null,
-	  "enabled": true,
-	  "levels": [
-		{
-		  "id": "level_004",
-		  "path": "res://levels/level_004.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_005",
-		  "path": "res://levels/level_005.json",
-		  "enabled": true
-		}
-	  ]
-	}
+    {
+      "id": "everyday_world",
+      "name": "Everyday World",
+      "description": "Discover hidden objects in familiar places.",
+      "thumbnail": null,
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_001",
+          "path": "res://levels/level_001.json",
+          "enabled": true
+        },
+        {
+          "id": "level_002",
+          "path": "res://levels/level_002.json",
+          "enabled": true
+        },
+        {
+          "id": "level_003",
+          "path": "res://levels/level_003.json",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "nature_adventures",
+      "name": "Nature Adventures",
+      "description": "Explore the wonders of the natural world.",
+      "thumbnail": null,
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_004",
+          "path": "res://levels/level_004.json",
+          "enabled": true
+        },
+        {
+          "id": "level_005",
+          "path": "res://levels/level_005.json",
+          "enabled": true
+        }
+      ]
+    }
   ]
 }

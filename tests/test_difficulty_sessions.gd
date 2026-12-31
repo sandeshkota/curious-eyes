@@ -218,13 +218,13 @@ func _run() -> void:
 		return
 	var selection = current_scene
 	var card = selection.level_list.get_child(0)
-	check(card.play_button.text == "Resume" and card.difficulty_label.text.contains("1/5"), "Level card shows difficulty, resume and found count")
-	selection.filter_id = "expert"
+	check(card.play_button.text == "Resume" and card.resume_label.text.contains("1/5"), "Level card shows resume and found count")
+	settings.difficulty_mode = "expert"
 	selection.populate_levels()
-	check(selection.level_list.get_child_count() == 0 and selection.status_label.visible, "Difficulty filter excludes classic levels")
-	selection.filter_id = "classic"
+	check(selection.level_list.get_child_count() == 1, "Expert mode does not hide levels")
+	settings.difficulty_mode = "original"
 	selection.populate_levels()
-	check(selection.level_list.get_child_count() == 1, "Classic filter restores legacy level")
+	check(selection.level_list.get_child_count() == 1, "Original mode does not hide levels")
 	check(progress.reset_progress(), "Confirmed reset clears combined snapshot")
 	check(progress.unfinished.is_empty() and save.load_progress().unfinished.is_empty() and save._read(PATH + ".bak").unfinished.is_empty(), "Reset clears primary, memory and recovery session generations")
 	finish()

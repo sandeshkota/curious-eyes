@@ -1,12 +1,13 @@
 "use strict";
 const $=id=>document.getElementById(id), canvas=$("canvas"), ctx=canvas.getContext("2d");
-const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene"};
+const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene",previewData:null,previewLayout:{},placing:null};
 const view={scale:1,x:0,y:0}, images=new Map();
 let drag=null, pendingDraw=false, space=false, fitPending=false;
 const groupOpen=new Map();
 let moveContext=null, binContext=null;
 const assetURL=p=>"/api/asset?path="+encodeURIComponent(p);
 const textName=p=>p.split("/").at(-1).replace(/\.[^.]+$/,"").replace(/_/g," ");
+const displayData=()=>state.mode==="preview"&&state.previewData?state.previewData:state.data;
 const selected=()=>state.data?.targets.find(t=>t.id===state.selected);
 const serialized=()=>JSON.stringify(state.data);
 const dirty=()=>state.data&&serialized()!==state.saved;
@@ -42,11 +43,11 @@ function record(before){
 function modify(fn){if(!state.data||state.mode!=="edit"||state.busy)return;const before=snapshot();fn();record(before);renderAll();}
 function history(from,to){
   if(!state[from].length||state.mode!=="edit"||state.busy)return;
-  state[to].push(snapshot());const s=state[from].pop();state.data=s.data;state.selected=s.selected;state.point=-1;state.polygon=null;renderAll();
+  state[to].push(snapshot());const s=state[from].pop();state.data=s.data;state.selected=s.selected;state.placing=null;state.point=-1;state.polygon=null;renderAll();
 }
 function reset(data,path=null,version=null){
   state.data=data;state.path=path;state.version=version;state.saved=path?serialized():null;
-  state.selected=null;state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
+  state.selected=null;state.placing=null;state.previewData=null;state.previewLayout={};state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
   state.category=registeredCategory(path)?.id||state.boot.registry.data.categories[0]?.id||"";
   if(path)expandLevelGroup(registeredCategory(path));
   renderAll();requestFit();
@@ -162,9 +163,9 @@ function renderMetadata(){
   field(grid,"Name",data.name,v=>set("name",v),{wide:true});
   field(grid,"Level number",data.level_number,v=>set("level_number",v),{type:"number",min:1,step:"1"});
   const profiles=state.boot.difficulty_profiles||{}, canonical=Object.keys(profiles).length?Object.keys(profiles):["relaxed","explorer","expert"];
-  field(grid,"Difficulty",data.difficulty,v=>set("difficulty",v),{options:[...new Set([...canonical,...state.boot.config.difficulties,data.difficulty])].map(v=>({value:v,label:profiles[v]?.label||({relaxed:"Relaxed",explorer:"Explorer",expert:"Expert"})[v]||v+" (classic)"}))});
+  field(grid,"Original difficulty defaults",data.difficulty,v=>set("difficulty",v),{options:[...new Set([...canonical,...state.boot.config.difficulties,data.difficulty])].map(v=>({value:v,label:profiles[v]?.label||({relaxed:"Relaxed",explorer:"Explorer",expert:"Expert"})[v]||v+" (classic)"}))});
   const profile=profiles[String(data.difficulty).toLowerCase()];
-  details.append(node("p","help",profile?"Recommended: "+profile.recommended_min+"–"+profile.recommended_max+" objects · Default hints: "+profile.hints+" · Adaptive target: "+profile.touch_target+" px":"Classic labels keep original gameplay defaults. If profile values are unavailable, import the Godot project and refresh."));
+  details.append(node("p","help",profile?"Recommended: "+profile.recommended_min+"–"+profile.recommended_max+" objects · Default hints: "+profile.hints+" · Adaptive target: "+profile.touch_target+" px":"Original mode uses these defaults; explicit player difficulty settings override the hint and touch rules."));
   const current=registeredCategory();
   if(current){
     const entry=current.levels.find(l=>l.path===state.path);
@@ -178,6 +179,12 @@ function renderMetadata(){
     remove.disabled=state.busy||dirty()||state.mode!=="edit";
     remove.title=dirty()?"Save changes first":"Remove this saved level from the game and keep a recoverable copy";
     details.append(remove);
+  }
+  const replay=group(root,"inspector:replay","Replay randomization",false);
+  field(replay,"Randomize each new game",data.randomization?.enabled?"on":"off",v=>modify(()=>{data.randomization={...data.randomization,enabled:v==="on"};}),{wide:true,options:[{value:"off",label:"Off — original arrangement"},{value:"on",label:"On — authored hiding spots"}]});
+  if(data.randomization?.enabled){
+    field(replay,"Objects per game (blank = all)",data.randomization.target_count,v=>modify(()=>{if(v===null)delete data.randomization.target_count;else data.randomization.target_count=v;}),{type:"number",min:1,max:Math.max(1,data.targets.length),step:"1",optional:true,wide:true});
+    replay.append(node("p","help",data.targets.length+" objects in pool · "+data.targets.reduce((n,t)=>n+1+(t.placements?.length||0),0)+" candidate spots. Select objects to add alternatives. Preview uses the real game layout solver."));
   }
   const scene=group(root,"inspector:scene","Scene & background"), sceneGrid=node("div","fields");scene.append(sceneGrid);
   field(sceneGrid,"Scene width",data.scene_size.width,v=>modify(()=>data.scene_size.width=v),{type:"number",min:1,step:"any"});
@@ -195,16 +202,16 @@ function renderMetadata(){
 function renderTargets(){
   const root=$("objects");root.replaceChildren();
   if(!state.data)return;
-  const targets=state.data.targets;
+  const targets=displayData().targets;
   $("count").textContent=state.mode==="preview"?state.found.size+"/"+targets.length+" found":targets.length+" / "+(state.boot.difficulty_profiles?.[String(state.data.difficulty).toLowerCase()]?.recommended_min!=null?state.boot.difficulty_profiles[String(state.data.difficulty).toLowerCase()].recommended_min+"–"+state.boot.difficulty_profiles[String(state.data.difficulty).toLowerCase()].recommended_max:state.boot.config.expected_target_count);
   if(!targets.length)root.append(node("p","help","  No targets yet"));
   for(const t of targets){
-    const b=button("",()=>{state.selected=t.id;state.point=-1;state.polygon=null;renderAll();},"target-row"+(state.selected===t.id?" active":""));
+    const b=button("",()=>{selectTarget(t.id);},"target-row"+(state.selected===t.id?" active":""));
     if(t.sprite){const i=node("img");i.src=assetURL(t.sprite.path);i.alt="";b.append(i);}
     b.append(node("span","",t.name),node("small","",state.found.has(t.id)?"Found":t.hitbox.type));b.disabled=state.mode==="preview";root.append(b);
   }
 }
-function selectTarget(id){state.selected=id;state.point=-1;state.polygon=null;renderAll();}
+function selectTarget(id){state.placing=null;state.selected=id;state.point=-1;state.polygon=null;renderAll();}
 function renderInspector(){
   const root=$("targetInspector");clearGroup(root);const t=selected();if(!t||state.mode==="preview")return;
   const targetGroup=group(root,"inspector:target","Selected target"), grid=node("div","fields");targetGroup.append(grid);
@@ -262,8 +269,24 @@ function renderInspector(){
       hitGroup.append(node("p","help","Drag vertices in shape-edit mode. Draw a new outline to change the number of points."));
     }
   }
+  const placements=group(root,"inspector:placements","Alternative hiding spots",true,(t.placements||[]).length);
+  placements.append(node("p","help","The original position is always slot 1. Add spots by clicking the scene. Each slot may have its own size and angle."));
+  const add=button(state.placing===t.id?"Cancel placement":"Add spot on canvas",()=>{state.placing=state.placing===t.id?null:t.id;state.polygon=null;state.hitEdit=false;renderAll();});
+  add.disabled=(t.placements||[]).length>=15||state.busy;
+  placements.append(add);
+  const size=state.data.scene_size;
+  (t.placements||[]).forEach((p,i)=>{
+    const spot=group(placements,"placement:"+t.id+":"+i,"Spot "+(i+2),false);
+    const fields=node("div","fields");spot.append(fields);
+    field(fields,"X (scene px)",Math.round(p.position.x*size.width),v=>modify(()=>p.position.x=v/size.width),{type:"number",min:0,max:size.width,step:"any"});
+    field(fields,"Y (scene px)",Math.round(p.position.y*size.height),v=>modify(()=>p.position.y=v/size.height),{type:"number",min:0,max:size.height,step:"any"});
+    field(fields,"Scale",p.scale??1,v=>modify(()=>p.scale=v),{type:"number",min:.5,max:2,step:".05"});
+    field(fields,"Rotation (°)",p.rotation_degrees??0,v=>modify(()=>p.rotation_degrees=v),{type:"number",min:-180,max:180,step:"1"});
+    spot.append(button("Remove spot",()=>modify(()=>t.placements.splice(i,1)),"danger"));
+  });
+
 }
-function deleteTarget(){const t=selected();if(t)modify(()=>{state.data.targets=state.data.targets.filter(x=>x!==t);state.selected=null;state.point=-1;state.polygon=null;});}
+function deleteTarget(){const t=selected();if(t)modify(()=>{state.data.targets=state.data.targets.filter(x=>x!==t);state.placing=null;state.selected=null;state.point=-1;state.polygon=null;});}
 function assetCard(path,kind){
   const b=button("",()=>kind==="background"?setBackground(path):addObject(path),"asset");
   b.title=path;b.disabled=state.mode==="preview"||state.busy;
@@ -342,7 +365,7 @@ function refreshButtons(){
   $("undo").disabled=!state.undo.length||preview||b;$("redo").disabled=!state.redo.length||preview||b;
   $("previewMode").disabled=!has||b;$("editMode").disabled=!has||b;
   $("previewMode").classList.toggle("active",preview);$("editMode").classList.toggle("active",!preview);
-  $("resetPreview").hidden=!preview;$("hitboxesLabel").hidden=preview;
+  $("resetPreview").hidden=!preview;$("shufflePreview").hidden=!preview||!state.data?.randomization?.enabled;$("shufflePreview").disabled=b;$("hitboxesLabel").hidden=preview;
   $("sceneName").textContent=state.data?.name||"Untitled level";$("dirty").textContent=dirty()?"Unsaved":state.path?"Saved":"";
 }
 function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderInspector();renderAssets();draw();}
@@ -379,7 +402,7 @@ function draw(){
     ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
     if(!state.data)return;
     if(fitPending){fitScene();fitPending=false;}
-    const data=state.data,s=data.scene_size,preview=state.mode==="preview";
+    const data=displayData(),s=data.scene_size,preview=state.mode==="preview";
     $("zoom").textContent=Math.round(view.scale*100)+"%";
     const frame=EditorModel.viewportFrame(w,h,state.orientation);
     // Device view is an editor-only clipping frame with a contained scene.
@@ -396,6 +419,7 @@ function draw(){
     for(const t of data.targets){
       if(preview&&state.found.has(t.id))continue;
       const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
+      if(preview){ctx.rotate((t._placement_rotation||0)*Math.PI/180);ctx.scale(t._placement_scale||1,t._placement_scale||1);}
       const img=image(t.sprite?.path),d=spriteSize(t);
       if(ready(img)&&d)ctx.drawImage(img,-d.width/2,-d.height/2,d.width,d.height);
       else{shape(t.hitbox);ctx.fillStyle=t.color||"#8ab29b";ctx.fill();}
@@ -408,6 +432,14 @@ function draw(){
     ctx.restore();
     const t=selected();
     if(!preview&&t){
+      (t.placements||[]).forEach((p,i)=>{
+        const x=p.position.x*s.width,y=p.position.y*s.height;
+        ctx.save();ctx.translate(x,y);ctx.rotate((p.rotation_degrees||0)*Math.PI/180);ctx.scale(p.scale||1,p.scale||1);
+        const img=image(t.sprite?.path),d=spriteSize(t);ctx.globalAlpha=.48;
+        if(ready(img)&&d)ctx.drawImage(img,-d.width/2,-d.height/2,d.width,d.height);
+        else{shape(t.hitbox);ctx.fillStyle=t.color||"#8ab29b";ctx.fill();}
+        ctx.restore();ctx.save();ctx.translate(x,y);ctx.scale(1/view.scale,1/view.scale);ctx.fillStyle="#245a48";ctx.beginPath();ctx.arc(0,0,12,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="bold 12px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(i+2),0,0);ctx.restore();
+      });
       const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
       if(!state.hitEdit){const d=spriteSize(t),b=d?{x:d.width/2,y:d.height/2}:G.bounds(t.hitbox);ctx.strokeStyle="#225b77";ctx.lineWidth=1.5/view.scale;ctx.setLineDash([5/view.scale,3/view.scale]);ctx.strokeRect(-b.x,-b.y,b.x*2,b.y*2);ctx.setLineDash([]);}
       if(state.polygon){
@@ -419,8 +451,8 @@ function draw(){
       ctx.restore();
     }
     ctx.restore();
-    $("canvasNotice").hidden=!(state.polygon||preview);
-    $("canvasNotice").textContent=state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
+    $("canvasNotice").hidden=!(state.polygon||preview||state.placing);
+    $("canvasNotice").textContent=state.placing?"Click a safe hiding spot • Cancel in inspector":state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
   });
 }
 function local(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
@@ -442,11 +474,12 @@ canvas.addEventListener("pointerdown",e=>{
   if(e.button!==0||!withinViewport(screen))return;
   if(state.mode==="preview"){
     if(!inside(p))return;
-    const hit=G.hit(state.data.targets,state.data.scene_size,p,state.found);
-    if(hit){state.found.add(hit.id);renderTargets();draw();status(state.found.size===state.data.targets.length?"Preview completed!":"Found "+hit.name,"good");}
+    const data=displayData(),hit=EditorModel.previewHit(data.targets,data.scene_size,p,state.found,G);
+    if(hit){state.found.add(hit.id);renderTargets();draw();status(state.found.size===data.targets.length?"Preview completed!":"Found "+hit.name,"good");}
     else status("Preview: no exact hit.");
     return;
   }
+  if(t&&state.placing===t.id){if(inside(p))modify(()=>{(t.placements??=[]).push({position:{x:p.x/state.data.scene_size.width,y:p.y/state.data.scene_size.height},scale:1,rotation_degrees:0});state.placing=null;});return;}
   if(t&&state.polygon){if(inside(p)){const c=G.center(t,state.data.scene_size);state.polygon.push({x:G.round(p.x-c.x),y:G.round(p.y-c.y)});draw();}return;}
   if(t){
     const c=G.center(t,state.data.scene_size);
@@ -492,8 +525,19 @@ canvas.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.deltaY<0?1.12:1/
 canvas.addEventListener("dragover",e=>{if(state.mode==="edit"){e.preventDefault();e.dataTransfer.dropEffect="copy";}});
 canvas.addEventListener("drop",e=>{e.preventDefault();const path=e.dataTransfer.getData("application/x-curious-eyes-object");if(state.boot.assets.object.includes(path)){const p=G.inverse(local(e),view);if(inside(p)&&withinViewport(local(e)))addObject(path,p);else status("Drop inside the scene.");}});
 new ResizeObserver(()=>requestFit()).observe($("stage"));
-function mode(value){state.mode=value;state.polygon=null;state.found.clear();renderAll();status(value==="preview"?"Tap objects to test exact hitboxes. Preview does not change progress or rewards.":"Editing level.");}
+function mode(value,shuffle=false){
+  if(value==="preview"&&state.data?.randomization?.enabled){
+    return busy(async()=>{
+      const result=await api("/api/preview",{data:state.data,previous:shuffle?state.previewLayout:{}});
+      state.previewData=result.data;state.previewLayout=result.layout;state.mode="preview";state.placing=null;state.polygon=null;state.found.clear();
+      status("Randomized preview · "+result.data.targets.length+" objects. No progress or rewards saved.","good");
+    });
+  }
+  state.mode=value;state.previewData=null;state.previewLayout={};state.placing=null;state.polygon=null;state.found.clear();renderAll();
+  status(value==="preview"?"Tap objects to test exact hitboxes. Preview does not change progress or rewards.":"Editing level.");
+}
 $("editMode").onclick=()=>mode("edit");$("previewMode").onclick=()=>mode("preview");
+$("shufflePreview").onclick=()=>mode("preview",true);
 $("resetPreview").onclick=()=>{state.found.clear();renderAll();status("Preview reset.");};
 $("showHitboxes").onchange=draw;$("fit").onclick=requestFit;
 $("orientation").onchange=()=>{

@@ -56,6 +56,17 @@
     return {scale,x:frame.x+(frame.width-size.width*scale)/2,y:frame.y+(frame.height-size.height*scale)/2};
   }
   function insideFrame(p,f){return p.x>=f.x&&p.y>=f.y&&p.x<=f.x+f.width&&p.y<=f.y+f.height;}
-  const api={levelGroups,assetTree,orientation,viewportFrame,fitView,insideFrame};
+  function previewHit(targets,size,p,found,G){
+    let best=null,distance=Infinity;
+    for(const t of targets){
+      if(found.has(t.id))continue;
+      const c=G.center(t,size),dx=p.x-c.x,dy=p.y-c.y,a=-(t._placement_rotation||0)*Math.PI/180,scale=t._placement_scale||1;
+      const local={x:(Math.cos(a)*dx-Math.sin(a)*dy)/scale,y:(Math.sin(a)*dx+Math.cos(a)*dy)/scale};
+      const d=dx*dx+dy*dy;
+      if(d<distance&&G.contains(t.hitbox,local)){best=t;distance=d;}
+    }
+    return best;
+  }
+  const api={previewHit,levelGroups,assetTree,orientation,viewportFrame,fitView,insideFrame};
   if(typeof module!=="undefined")module.exports=api;else root.EditorModel=api;
 })(globalThis);
