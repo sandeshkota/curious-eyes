@@ -1,0 +1,484 @@
+
+extends Node
+
+enum NavigationMode {
+	FORWARD,
+	BACK,
+	ROOT
+}
+enum NavigationError {
+	NONE,
+	NAVIGATION_BUSY,
+	SCREEN_NOT_REGISTERED,
+	SCENE_NOT_FOUND,
+	SCENE_LOAD_FAILED,
+	TRANSITION_FAILED,
+	UNEXPECTED_DESTINATION,
+	NO_HISTORY
+}
+
+signal screen_changed(
+	previous_screen: String,
+	current_screen: String
+)
+
+signal navigation_failed(
+	screen_id: String,
+	reason: String
+)
+
+signal history_changed
+
+const SCREEN_HOME: String = "home"
+const SCREEN_CATEGORIES: String = "categories"
+const SCREEN_LEVELS: String = "levels"
+const SCREEN_GAME: String = "game"
+
+
+const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
+const HOME_SCREEN_PATH: String = "res://scenes/menus/home_screen.tscn"
+var _last_error: NavigationError = NavigationError.NONE
+
+var _last_error_message: String = ""
+
+var _last_failed_screen_id: String = ""
+
+var _screen_paths: Dictionary = {
+	SCREEN_HOME: HOME_SCREEN_PATH,
+	SCREEN_GAME: GAME_SCREEN_PATH
+}
+
+var _current_screen_id: String = ""
+var _is_navigating: bool = false
+
+var _history: Array[String] = []
+var _pending_screen_id: String = ""
+var _pending_mode: NavigationMode = NavigationMode.FORWARD
+
+func _ready() -> void:
+
+	get_tree().scene_changed.connect(
+		_on_scene_changed
+	)
+
+	_sync_current_screen.call_deferred()
+
+
+func get_current_screen_id() -> String:
+
+	return _current_screen_id
+
+
+func is_navigating() -> bool:
+
+	return _is_navigating
+
+
+func is_screen_registered(
+	screen_id: String
+) -> bool:
+
+	return _screen_paths.has(screen_id)
+
+
+func get_screen_path(
+	screen_id: String
+) -> String:
+
+	return str(
+		_screen_paths.get(screen_id, "")
+	)
+
+
+func navigate_to(screen_id: String) -> bool:
+
+	return _request_navigation(
+		screen_id,
+		NavigationMode.FORWARD
+	)
+
+
+
+func _request_navigation(
+	screen_id: String,
+	mode: NavigationMode
+) -> bool:
+
+	if _is_navigating:
+		return false
+
+	_clear_navigation_error()
+
+	if not is_screen_registered(screen_id):
+
+		return _fail_navigation(
+			screen_id,
+			"Screen is not registered",
+			NavigationError.SCREEN_NOT_REGISTERED
+		)
+
+	if screen_id == _current_screen_id:
+
+		if mode == NavigationMode.ROOT:
+			clear_history()
+
+		return true
+
+	var scene_path: String = \
+		get_screen_path(screen_id)
+
+	if not ResourceLoader.exists(
+		scene_path,
+		"PackedScene"
+	):
+
+		return _fail_navigation(
+			screen_id,
+			"Screen scene does not exist",
+			NavigationError.SCENE_NOT_FOUND
+		)
+
+	var packed_scene := ResourceLoader.load(
+		scene_path
+	) as PackedScene
+
+	if packed_scene == null:
+
+		return _fail_navigation(
+			screen_id,
+			"Unable to load screen scene",
+			NavigationError.SCENE_LOAD_FAILED
+		)
+
+	_pending_screen_id = screen_id
+
+	_pending_mode = mode
+
+	_is_navigating = true
+
+	var result: Error = \
+		get_tree().change_scene_to_packed(
+			packed_scene
+		)
+
+	if result != OK:
+
+		_reset_pending_navigation()
+
+		return _fail_navigation(
+			screen_id,
+			"Scene transition failed: "
+				+ str(result),
+			NavigationError.TRANSITION_FAILED
+		)
+
+	return true
+
+
+func _reset_pending_navigation() -> void:
+
+	_pending_screen_id = ""
+
+	_pending_mode = NavigationMode.FORWARD
+
+	_is_navigating = false
+
+func _on_scene_changed() -> void:
+
+	_sync_current_screen()
+
+
+
+
+func _sync_current_screen() -> void:
+
+	var current_scene := get_tree().current_scene
+
+	if current_scene == null:
+		return
+
+	var previous_screen: String = \
+		_current_screen_id
+
+	var detected_screen: String = ""
+
+	var scene_path: String = \
+		current_scene.scene_file_path
+
+	for screen_id in _screen_paths:
+
+		if _screen_paths[screen_id] == scene_path:
+
+			detected_screen = str(screen_id)
+			break
+
+	var previous_history: Array[String] = \
+		_history.duplicate()
+
+	var unexpected_destination: bool = false
+
+	var requested_screen: String = \
+		_pending_screen_id
+
+	if _is_navigating:
+
+		if detected_screen == _pending_screen_id:
+
+			_commit_navigation_history(
+				previous_screen
+			)
+
+			_clear_navigation_error()
+
+		else:
+
+			unexpected_destination = true
+
+			_history.clear()
+
+	elif previous_screen != detected_screen:
+
+		_history.clear()
+
+	_current_screen_id = detected_screen
+
+	_reset_pending_navigation()
+
+	if unexpected_destination:
+
+		_fail_navigation(
+			requested_screen,
+			"Unexpected destination: "
+				+ detected_screen,
+			NavigationError.UNEXPECTED_DESTINATION
+		)
+
+	if previous_history != _history:
+
+		history_changed.emit()
+
+	if previous_screen != detected_screen:
+
+		print(
+			"Screen changed: ",
+			previous_screen,
+			" -> ",
+			detected_screen
+		)
+
+		screen_changed.emit(
+			previous_screen,
+			detected_screen
+		)
+
+
+func _fail_navigation(
+	screen_id: String,
+	reason: String,
+	error_code: NavigationError
+) -> bool:
+
+	_last_error = error_code
+
+	_last_error_message = reason
+
+	_last_failed_screen_id = screen_id
+
+	push_warning(
+		"Navigation failed: "
+		+ screen_id
+		+ " / "
+		+ reason
+	)
+
+	navigation_failed.emit(
+		screen_id,
+		reason
+	)
+
+	return false
+
+
+func register_screen(
+	screen_id: String,
+	scene_path: String
+) -> bool:
+
+	if _is_navigating:
+		return false
+
+	if screen_id.strip_edges().is_empty():
+		push_warning("Screen ID cannot be empty")
+		return false
+
+	if not scene_path.begins_with("res://"):
+		push_warning("Invalid screen resource path")
+		return false
+
+	if not scene_path.ends_with(".tscn"):
+		push_warning("Screen must be a scene file")
+		return false
+
+	if not ResourceLoader.exists(
+		scene_path,
+		"PackedScene"
+	):
+		push_warning(
+			"Screen scene not found: " + scene_path
+		)
+		return false
+
+	if _screen_paths.has(screen_id):
+
+		if _screen_paths[screen_id] == scene_path:
+			return true
+
+		push_warning(
+			"Screen ID already registered: "
+			+ screen_id
+		)
+
+		return false
+
+	for registered_path in _screen_paths.values():
+
+		if registered_path == scene_path:
+
+			push_warning(
+				"Scene path already registered: "
+				+ scene_path
+			)
+
+			return false
+
+	_screen_paths[screen_id] = scene_path
+
+	print(
+		"Screen registered: ",
+		screen_id,
+		" / ",
+		scene_path
+	)
+
+	return true
+
+
+func get_registered_screens() -> Dictionary:
+
+	return _screen_paths.duplicate(true)
+
+
+func _commit_navigation_history(
+	previous_screen: String
+) -> void:
+
+	match _pending_mode:
+
+		NavigationMode.FORWARD:
+
+			if not previous_screen.is_empty():
+
+				_history.append(
+					previous_screen
+				)
+
+		NavigationMode.BACK:
+
+			if not _history.is_empty():
+
+				_history.pop_back()
+
+		NavigationMode.ROOT:
+
+			_history.clear()
+
+
+func get_history() -> Array[String]:
+
+	return _history.duplicate()
+
+
+func get_history_depth() -> int:
+
+	return _history.size()
+
+
+func can_go_back() -> bool:
+
+	return not _history.is_empty() \
+		and not _is_navigating
+
+
+func clear_history() -> void:
+
+	if _is_navigating:
+		return
+
+	if _history.is_empty():
+		return
+
+	_history.clear()
+
+	history_changed.emit()
+
+
+
+func go_back() -> bool:
+
+	if _is_navigating:
+		return false
+
+	if _history.is_empty():
+
+		return _fail_navigation(
+			_current_screen_id,
+			"No previous screen available",
+			NavigationError.NO_HISTORY
+		)
+
+	var previous_screen: String = \
+		_history.back()
+
+	return _request_navigation(
+		previous_screen,
+		NavigationMode.BACK
+	)
+
+
+func navigate_to_root(
+	screen_id: String
+) -> bool:
+
+	return _request_navigation(
+		screen_id,
+		NavigationMode.ROOT
+	)
+
+
+func get_last_error() -> NavigationError:
+
+	return _last_error
+
+
+func get_last_error_message() -> String:
+
+	return _last_error_message
+
+
+func get_last_failed_screen_id() -> String:
+
+	return _last_failed_screen_id
+
+
+func has_navigation_error() -> bool:
+
+	return _last_error != NavigationError.NONE
+
+
+func _clear_navigation_error() -> void:
+
+	_last_error = NavigationError.NONE
+
+	_last_error_message = ""
+
+	_last_failed_screen_id = ""

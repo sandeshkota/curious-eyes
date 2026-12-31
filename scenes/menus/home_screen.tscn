@@ -1,0 +1,122 @@
+[gd_scene format=3 uid="uid://b13hc7whvkspp"]
+
+[ext_resource type="Script" uid="uid://o7rsx7mcd3i6" path="res://scripts/ui/home_screen.gd" id="1_2jlu1"]
+
+[node name="HomeScreen" type="Control" unique_id=1808336610]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_2jlu1")
+
+[node name="Background" type="ColorRect" parent="." unique_id=954023312]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.9607843, 0.94509804, 0.9098039, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=40047223]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MainContent" type="VBoxContainer" parent="CenterContainer" unique_id=1263329444]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="TitleContainer" type="VBoxContainer" parent="CenterContainer/MainContent" unique_id=2020264958]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="GameTitle" type="Label" parent="CenterContainer/MainContent/TitleContainer" unique_id=602672092]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.31764707, 0.28235295, 0.23529412, 1)
+theme_override_font_sizes/font_size = 88
+text = "Curious Eyes"
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="CenterContainer/MainContent/TitleContainer" unique_id=1087745689]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5058824, 0.45882353, 0.40784314, 1)
+theme_override_font_sizes/font_size = 32
+text = "Look closer. Discover more."
+horizontal_alignment = 1
+
+[node name="TitleSpacer" type="Control" parent="CenterContainer/MainContent" unique_id=1119738402]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="ButtonContainer" type="VBoxContainer" parent="CenterContainer/MainContent" unique_id=1772547967]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="PlayButton" type="Button" parent="CenterContainer/MainContent/ButtonContainer" unique_id=1115304903]
+custom_minimum_size = Vector2(560, 120)
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "Play"
+
+[node name="ExploreButton" type="Button" parent="CenterContainer/MainContent/ButtonContainer" unique_id=26827462]
+custom_minimum_size = Vector2(560, 110)
+layout_mode = 2
+theme_override_font_sizes/font_size = 38
+disabled = true
+text = "Explore Worlds"
+
+[node name="SettingsButton" type="Button" parent="CenterContainer/MainContent/ButtonContainer" unique_id=1536907846]
+custom_minimum_size = Vector2(560, 100)
+layout_mode = 2
+theme_override_font_sizes/font_size = 34
+disabled = true
+text = "Settings"
+
+[node name="StatusLabel" type="Label" parent="CenterContainer/MainContent" unique_id=589522464]
+visible = false
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_colors/font_shadow_color = Color(0.6509804, 0.41960785, 0.27058825, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="Footer" type="MarginContainer" parent="." unique_id=99817903]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -23.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/margin_left = 32
+theme_override_constants/margin_right = 32
+theme_override_constants/margin_bottom = 16
+
+[node name="VersionLabel" type="Label" parent="Footer" unique_id=1249853429]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.5058824, 0.45882353, 0.40784314, 1)
+theme_override_font_sizes/font_size = 20
+text = "	Development build"
+horizontal_alignment = 2
+vertical_alignment = 1

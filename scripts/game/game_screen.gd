@@ -138,13 +138,13 @@ func load_level(
 
 	target_input_controller.input_enabled = true
 
-	print("Level loaded: ", current_level["name"])
-	print("Scene dimensions: ", scene_size)
-	print("Total targets: ", total_targets)
-	print("Level session: ", level_session_id)
-	print("Active target nodes: ", target_layer.get_child_count())
-	print("Target references: ", target_objects.size())
-	print("Found objects: ", found_objects.size())
+	#print("Level loaded: ", current_level["name"])
+	#print("Scene dimensions: ", scene_size)
+	#print("Total targets: ", total_targets)
+	#print("Level session: ", level_session_id)
+	#print("Active target nodes: ", target_layer.get_child_count())
+	#print("Target references: ", target_objects.size())
+	#print("Found objects: ", found_objects.size())
 
 	return true
 
@@ -267,9 +267,6 @@ func _load_background() -> void:
 	var scale_factor := scene_size.x / texture_size.x
 	background_layer.scale = Vector2.ONE * scale_factor
 
-	print("Background loaded: ", background_path)
-
-
 
 
 func _complete_level() -> void:
@@ -285,7 +282,6 @@ func _complete_level() -> void:
 
 	var completed_session := level_session_id
 
-	print("Level completed!")
 
 	if is_category_completed():
 
@@ -408,8 +404,6 @@ func _unload_level() -> void:
 
 	current_level = {}
 
-	print("Level unloaded")
-
 
 func _reset_gameplay_state() -> void:
 
@@ -444,7 +438,6 @@ func _reset_gameplay_state() -> void:
 
 	hitbox_debug_overlay.reset_debug_state()
 
-	print("Gameplay state reset")
 
 
 func _show_loading_error() -> void:
@@ -458,7 +451,6 @@ func _show_loading_error() -> void:
 
 func _on_retry_requested() -> void:
 
-	print("Level loading retry requested")
 
 	_load_selected_level()
 

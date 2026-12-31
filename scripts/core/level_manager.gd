@@ -75,12 +75,6 @@ func load_registry() -> bool:
 
 	_is_loaded = true
 
-	print(
-		"Level registry loaded: ",
-		_categories.size(),
-		" categories"
-	)
-
 	registry_loaded.emit()
 
 	return true
@@ -219,13 +213,6 @@ func select_level(
 
 	_current_category_id = category_id
 	_current_level_id = level_id
-
-	print(
-		"Level selected: ",
-		_current_category_id,
-		" / ",
-		_current_level_id
-	)
 
 	level_selected.emit(
 		_current_category_id,
