@@ -4,7 +4,8 @@ extends Node
 enum NavigationMode {
 	FORWARD,
 	BACK,
-	ROOT
+	ROOT,
+	REPLACE
 }
 enum NavigationError {
 	NONE,
@@ -35,6 +36,8 @@ const SCREEN_LEVELS: String = "levels"
 const SCREEN_GAME: String = "game"
 const SCREEN_SETTINGS: String = "settings"
 const SCREEN_REWARDS: String = "rewards"
+const SCREEN_TUTORIAL: String = "tutorial"
+const SCREEN_ABOUT: String = "about"
 
 
 const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
@@ -52,12 +55,15 @@ var _screen_paths: Dictionary = {
 	SCREEN_LEVELS: LEVEL_SCREEN_PATH,
 	SCREEN_GAME: GAME_SCREEN_PATH,
 	SCREEN_SETTINGS: "res://scenes/menus/settings_screen.tscn",
-	SCREEN_REWARDS: "res://scenes/menus/rewards_screen.tscn"
+	SCREEN_REWARDS: "res://scenes/menus/rewards_screen.tscn",
+	SCREEN_TUTORIAL: "res://scenes/game/tutorial_screen.tscn",
+	SCREEN_ABOUT: "res://scenes/menus/about_screen.tscn"
 }
 
 var _current_screen_id: String = ""
 # Browsing context is separate from LevelManager gameplay selection.
 var _level_category_id: String = ""
+var _tutorial_continue_to_game: bool = false
 var _is_navigating: bool = false
 
 var _history: Array[String] = []
@@ -106,6 +112,27 @@ func navigate_to(screen_id: String) -> bool:
 		NavigationMode.FORWARD
 	)
 
+
+
+# Enter practice with explicit context, independent of the gameplay level.
+func navigate_to_tutorial(continue_to_game: bool = false) -> bool:
+	if _is_navigating or _current_screen_id == SCREEN_TUTORIAL:
+		return false
+	var previous := _tutorial_continue_to_game
+	_tutorial_continue_to_game = continue_to_game
+	if not navigate_to(SCREEN_TUTORIAL):
+		_tutorial_continue_to_game = previous
+		return false
+	return true
+
+
+func tutorial_continues_to_game() -> bool:
+	return _tutorial_continue_to_game if _current_screen_id == SCREEN_TUTORIAL or _pending_screen_id == SCREEN_TUTORIAL else false
+
+
+# Tutorial completion replaces practice in the history so game Back returns Home.
+func replace_current(screen_id: String) -> bool:
+	return _request_navigation(screen_id, NavigationMode.REPLACE)
 
 
 func get_level_category_id() -> String:
@@ -271,6 +298,8 @@ func _sync_current_screen() -> void:
 		_history.clear()
 
 	_current_screen_id = detected_screen
+	if detected_screen != SCREEN_TUTORIAL:
+		_tutorial_continue_to_game = false
 
 	_reset_pending_navigation()
 
@@ -421,6 +450,9 @@ func _commit_navigation_history(
 		NavigationMode.ROOT:
 
 			_history.clear()
+
+		NavigationMode.REPLACE:
+			pass
 
 
 func get_history() -> Array[String]:

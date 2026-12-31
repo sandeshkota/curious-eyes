@@ -122,6 +122,11 @@ func load_level(
 		push_error("Unable to load requested level: " + file_path)
 		return false
 
+	return _apply_validated_level(new_level)
+
+
+# Shared setup for regular levels and the isolated, validated practice session.
+func _apply_validated_level(new_level: Dictionary) -> bool:
 	# Remove the previous level and reset state.
 
 	_unload_level()

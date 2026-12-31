@@ -50,3 +50,13 @@ extends Resource
 @export_range(1.0, 5.0, 0.25) var scene_zoom_max: float = 3.0
 @export_range(1.05, 2.0, 0.05) var scene_zoom_step: float = 1.25
 @export_range(4.0, 40.0, 1.0) var gesture_tap_slop_px: float = 12.0
+
+
+@export_group("Onboarding")
+@export var tutorial_enabled: bool = true
+@export_range(1, 1000, 1) var tutorial_revision: int = 1
+
+@export_group("About")
+@export var about_team_name: String = "Curious Eyes Team"
+@export_multiline var about_credits: String = ""
+@export var about_version_fallback: String = "0.1.0-dev"

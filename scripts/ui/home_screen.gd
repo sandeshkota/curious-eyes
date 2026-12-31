@@ -2,6 +2,8 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const CONFIG = preload("res://resources/game_config.tres")
+const APP_INFO = preload("res://scripts/core/app_info.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
 @onready var play_button: Button = \
@@ -14,6 +16,9 @@ const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 	$CenterContainer/MainContent/ButtonContainer/SettingsButton
 
 @onready var rewards_button: Button = $CenterContainer/MainContent/ButtonContainer/RewardsButton
+
+@onready var tutorial_button: Button = $CenterContainer/MainContent/ButtonContainer/HelpLinks/TutorialButton
+@onready var about_button: Button = $CenterContainer/MainContent/ButtonContainer/HelpLinks/AboutButton
 
 @onready var status_label: Label = \
 	$CenterContainer/MainContent/StatusLabel
@@ -50,6 +55,8 @@ func _ready() -> void:
 	explore_button.pressed.connect(_on_explore_pressed)
 	settings_button.pressed.connect(_on_settings_pressed)
 	rewards_button.pressed.connect(_on_rewards_pressed)
+	tutorial_button.pressed.connect(_on_tutorial_pressed)
+	about_button.pressed.connect(_on_about_pressed)
 
 	print("Home Screen initialized")
 
@@ -65,11 +72,15 @@ func _configure_buttons() -> void:
 	settings_button.disabled = false
 	rewards_button.visible = REWARD_CATALOG.enabled()
 	rewards_button.disabled = not rewards_button.visible
+	tutorial_button.visible = bool(CONFIG.get("tutorial_enabled"))
+	tutorial_button.disabled = not tutorial_button.visible
+	about_button.disabled = false
 
 
 func _configure_footer() -> void:
 
 	version_label.visible = OS.is_debug_build()
+	version_label.text = APP_INFO.version_text()
 
 
 func _on_play_pressed() -> void:
@@ -98,9 +109,13 @@ func _on_play_pressed() -> void:
 
 	print("Play requested")
 
-	if not NavigationManager.navigate_to(
-		NavigationManager.SCREEN_GAME
-	):
+	var needs_tutorial: bool = bool(CONFIG.get("tutorial_enabled")) and ProgressManager.completed.is_empty() and not SettingsManager.has_seen_tutorial(clampi(int(CONFIG.get("tutorial_revision")), 1, 1000))
+	var accepted: bool
+	if needs_tutorial:
+		accepted = NavigationManager.navigate_to_tutorial(true)
+	else:
+		accepted = NavigationManager.navigate_to(NavigationManager.SCREEN_GAME)
+	if not accepted:
 
 		_show_start_error(
 			"We couldn't start the game. Try again!"
@@ -188,6 +203,8 @@ func _apply_visual_style() -> void:
 		settings_button
 	)
 	UI_STYLE.apply_secondary_button(rewards_button)
+	UI_STYLE.apply_secondary_button(tutorial_button)
+	UI_STYLE.apply_secondary_button(about_button)
 
 
 func _on_explore_pressed() -> void:
@@ -239,4 +256,22 @@ func _on_rewards_pressed() -> void:
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_REWARDS):
 		rewards_button.disabled = false
 		status_label.text = "Couldn't open your rewards. Try again!"
+		status_label.show()
+
+
+func _on_tutorial_pressed() -> void:
+	if _is_starting_game or NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
+		return
+	_clear_status()
+	if not NavigationManager.navigate_to_tutorial(false):
+		status_label.text = "Couldn't open practice. Try again!"
+		status_label.show()
+
+
+func _on_about_pressed() -> void:
+	if _is_starting_game or NavigationManager.is_navigating():
+		return
+	_clear_status()
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_ABOUT):
+		status_label.text = "Couldn't open About. Try again!"
 		status_label.show()

@@ -95,6 +95,24 @@ theme_override_font_sizes/font_size = 34
 disabled = true
 text = "Settings"
 
+[node name="HelpLinks" type="HBoxContainer" parent="CenterContainer/MainContent/ButtonContainer"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TutorialButton" type="Button" parent="CenterContainer/MainContent/ButtonContainer/HelpLinks"]
+custom_minimum_size = Vector2(270, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 30
+text = "How to play"
+
+[node name="AboutButton" type="Button" parent="CenterContainer/MainContent/ButtonContainer/HelpLinks"]
+custom_minimum_size = Vector2(270, 96)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 30
+text = "About"
+
 [node name="StatusLabel" type="Label" parent="CenterContainer/MainContent" unique_id=589522464]
 visible = false
 custom_minimum_size = Vector2(0, 40)

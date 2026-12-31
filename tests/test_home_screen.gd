@@ -42,6 +42,8 @@ func _run() -> void:
 		quit(1)
 		return
 
+	# This suite covers the normal Play route; onboarding has its own suite.
+	root.get_node("SettingsManager").tutorial_seen_revision = 1000
 	var result := change_scene_to_file(HOME_PATH)
 
 	if result != OK:

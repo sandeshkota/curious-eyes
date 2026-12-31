@@ -1,0 +1,121 @@
+extends Control
+
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const APP_INFO = preload("res://scripts/core/app_info.gd")
+const CONFIG = preload("res://resources/game_config.tres")
+
+var version_label: Label
+var team_label: Label
+var credits_label: Label
+var tutorial_button: Button
+var back_button: Button
+var status_label: Label
+
+
+func _ready() -> void:
+	var bg := ColorRect.new()
+	bg.color = UI_STYLE.BACKGROUND
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var margin := MarginContainer.new()
+	add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 24)
+	margin.add_child(layout)
+	layout.add_child(_label("About", 60))
+
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	layout.add_child(scroll)
+	var outer := VBoxContainer.new()
+	outer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_theme_constant_override("separation", 24)
+	scroll.add_child(outer)
+
+	var intro := _card(outer)
+	intro.add_child(_label("Curious Eyes", 64))
+	intro.add_child(_label("Look closer. Discover more.", 32, true))
+	version_label = _label(APP_INFO.version_text(), 28, true)
+	intro.add_child(version_label)
+	intro.add_child(_label("A calm hidden-object game for children ages 5–7. Find different objects in illustrated scenes and discover new worlds at your own pace.", 32))
+
+	var play := _card(outer)
+	play.add_child(_label("How to play", 40))
+	play.add_child(_label("Look at the objects in the tray, then tap matching objects in the picture. Take your time. There is no countdown.", 32))
+	tutorial_button = _button("Try practice")
+	tutorial_button.visible = bool(CONFIG.get("tutorial_enabled"))
+	play.add_child(tutorial_button)
+	tutorial_button.pressed.connect(_open_tutorial)
+
+	var team := _card(outer)
+	team.add_child(_label("Created by", 40))
+	team_label = _label(APP_INFO.team_name(), 36)
+	team.add_child(team_label)
+	credits_label = _label(str(CONFIG.get("about_credits")).strip_edges(), 28, true)
+	credits_label.visible = not credits_label.text.is_empty()
+	team.add_child(credits_label)
+
+	status_label = _label("", 28, true)
+	status_label.hide()
+	layout.add_child(status_label)
+	back_button = _button("Back")
+	layout.add_child(back_button)
+	back_button.pressed.connect(_go_back)
+
+
+func _label(message: String, font_size: int, secondary: bool = false) -> Label:
+	var label := Label.new()
+	label.text = message
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY if secondary else UI_STYLE.TEXT_PRIMARY)
+	return label
+
+
+func _card(parent: VBoxContainer) -> VBoxContainer:
+	var panel := PanelContainer.new()
+	var style := UI_STYLE.create_button_style(Color("#FFFCF4"), Color("#DED7CA"), 24)
+	style.content_margin_top = 28
+	style.content_margin_bottom = 28
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 16)
+	panel.add_child(content)
+	return content
+
+
+func _button(message: String) -> Button:
+	var button := Button.new()
+	button.text = message
+	button.custom_minimum_size.y = 104
+	button.add_theme_font_size_override("font_size", 34)
+	UI_STYLE.apply_secondary_button(button)
+	return button
+
+
+func _open_tutorial() -> void:
+	if NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
+		return
+	status_label.hide()
+	if not NavigationManager.navigate_to_tutorial(false):
+		_show_error("Couldn't open practice. Try again!")
+
+
+func _go_back() -> void:
+	if NavigationManager.is_navigating():
+		return
+	status_label.hide()
+	var accepted: bool = NavigationManager.go_back() if NavigationManager.can_go_back() else NavigationManager.navigate_to_root(NavigationManager.SCREEN_HOME)
+	if not accepted:
+		_show_error("Couldn't go back. Try again!")
+
+
+func _show_error(message: String) -> void:
+	status_label.text = message
+	status_label.show()
