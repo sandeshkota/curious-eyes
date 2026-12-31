@@ -5,7 +5,7 @@ extends SceneTree
 const CATEGORY_PATH = "res://scenes/menus/category_selection_screen.tscn"
 const CARD_PATH = "res://scenes/components/category_card.tscn"
 const THUMBNAIL_PATH = "res://assets/backgrounds/garden_001.png"
-const EXPECTED = 36
+const EXPECTED = 38
 
 var passed := 0
 var failed := 0
@@ -115,13 +115,33 @@ func _run() -> void:
 			playable_card = child
 			break
 	_check(playable_card != null, "Playable category exists")
+	var category_id: String = ""
+	var original_category_id: String = manager.get_current_category_id()
+	var original_level_id: String = manager.get_current_level_id()
 	if playable_card != null:
+		category_id = playable_card.category_id
 		playable_card.explore_button.pressed.emit()
-		_check(selected_ids == [playable_card.category_id], "Explore emits exactly one correct category ID")
+		_check(selected_ids == [category_id], "Explore emits exactly one correct category ID")
 	else:
 		_check(false, "Explore emits exactly one correct category ID")
-	_check(current_scene == screen and navigation.get_current_screen_id() == navigation.SCREEN_CATEGORIES,
-		"Category selection does not navigate before Step 60")
+
+	var levels_open: bool = await _wait_for_screen(navigation.SCREEN_LEVELS)
+	_check(levels_open and current_scene.get("category_id") == category_id
+		and navigation.get_level_category_id() == category_id,
+		"Explore opens levels for the selected category")
+	_check(manager.get_current_category_id() == original_category_id
+		and manager.get_current_level_id() == original_level_id,
+		"Browsing does not change gameplay selection")
+	if not levels_open:
+		_finish()
+		return
+	current_scene.get_node("MainMargin/MainLayout/Header/BackButton").pressed.emit()
+	var categories_open: bool = await _wait_for_screen(navigation.SCREEN_CATEGORIES)
+	_check(categories_open, "Back from levels returns to categories")
+	if not categories_open:
+		_finish()
+		return
+	screen = current_scene
 
 	print("Standalone card behavior")
 	var card_scene := load(CARD_PATH) as PackedScene

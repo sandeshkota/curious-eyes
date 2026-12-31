@@ -11,6 +11,22 @@
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
 
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_exit_panel"]
+content_margin_left = 36.0
+content_margin_top = 36.0
+content_margin_right = 36.0
+content_margin_bottom = 36.0
+bg_color = Color(1, 0.988235, 0.956863, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.847059, 0.815686, 0.760784, 1)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_left = 28
+corner_radius_bottom_right = 28
+
 [node name="GameScreen" type="Control" unique_id=1665528707]
 layout_mode = 3
 anchors_preset = 15
@@ -54,13 +70,20 @@ theme_override_constants/margin_bottom = 16
 layout_mode = 2
 script = ExtResource("2_u3wq2")
 
+[node name="BackSlot" type="Control" parent="MainLayout/TopBarMargin/TopBar"]
+custom_minimum_size = Vector2(144, 96)
+layout_mode = 2
+mouse_filter = 2
+
 [node name="LevelInfo" type="VBoxContainer" parent="MainLayout/TopBarMargin/TopBar" unique_id=1571704505]
 layout_mode = 2
+size_flags_horizontal = 3
 
 [node name="LevelTitle" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=125000100]
 layout_mode = 2
 theme_override_font_sizes/font_size = 44
 text = "The Garden"
+autowrap_mode = 3
 
 [node name="LevelNumber" type="Label" parent="MainLayout/TopBarMargin/TopBar/LevelInfo" unique_id=1343138321]
 layout_mode = 2
@@ -136,3 +159,87 @@ anchor_right = 0.0
 anchor_bottom = 0.0
 grow_horizontal = 1
 grow_vertical = 1
+
+
+[node name="BackButton" type="Button" parent="."]
+z_index = 20
+layout_mode = 0
+offset_left = 32.0
+offset_top = 32.0
+offset_right = 176.0
+offset_bottom = 128.0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 32
+text = "Back"
+
+[node name="ExitConfirmation" type="Control" parent="."]
+visible = false
+z_index = 21
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Dim" type="ColorRect" parent="ExitConfirmation"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+color = Color(0.17, 0.16, 0.14, 0.44)
+
+[node name="Center" type="CenterContainer" parent="ExitConfirmation"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 0
+
+[node name="Panel" type="PanelContainer" parent="ExitConfirmation/Center"]
+custom_minimum_size = Vector2(740, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_exit_panel")
+
+[node name="Content" type="VBoxContainer" parent="ExitConfirmation/Center/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Title" type="Label" parent="ExitConfirmation/Center/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "Leave this adventure?"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Message" type="Label" parent="ExitConfirmation/Center/Panel/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "You will start this level again."
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="ExitConfirmation/Center/Panel/Content"]
+layout_mode = 2
+theme_override_constants/separation = 20
+alignment = 1
+
+[node name="StayButton" type="Button" parent="ExitConfirmation/Center/Panel/Content/Buttons"]
+custom_minimum_size = Vector2(324, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "Keep Playing"
+
+[node name="LeaveButton" type="Button" parent="ExitConfirmation/Center/Panel/Content/Buttons"]
+custom_minimum_size = Vector2(280, 104)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 32
+text = "Leave"

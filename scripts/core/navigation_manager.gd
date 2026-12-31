@@ -38,6 +38,7 @@ const SCREEN_GAME: String = "game"
 const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
 const HOME_SCREEN_PATH: String = "res://scenes/menus/home_screen.tscn"
 const CATEGORY_SCREEN_PATH: String = "res://scenes/menus/category_selection_screen.tscn"
+const LEVEL_SCREEN_PATH: String = "res://scenes/menus/level_selection_screen.tscn"
 
 var _last_error: NavigationError = NavigationError.NONE
 var _last_error_message: String = ""
@@ -46,10 +47,13 @@ var _last_failed_screen_id: String = ""
 var _screen_paths: Dictionary = {
 	SCREEN_HOME: HOME_SCREEN_PATH,
 	SCREEN_CATEGORIES: CATEGORY_SCREEN_PATH,
+	SCREEN_LEVELS: LEVEL_SCREEN_PATH,
 	SCREEN_GAME: GAME_SCREEN_PATH
 }
 
 var _current_screen_id: String = ""
+# Browsing context is separate from LevelManager gameplay selection.
+var _level_category_id: String = ""
 var _is_navigating: bool = false
 
 var _history: Array[String] = []
@@ -98,6 +102,27 @@ func navigate_to(screen_id: String) -> bool:
 		NavigationMode.FORWARD
 	)
 
+
+
+func get_level_category_id() -> String:
+	return _level_category_id
+
+
+func navigate_to_levels(category_id: String) -> bool:
+	if _is_navigating or category_id.strip_edges().is_empty():
+		return false
+
+	# Do not silently replace context if the same screen is already open.
+	if _current_screen_id == SCREEN_LEVELS:
+		return _level_category_id == category_id
+
+	var previous_category_id: String = _level_category_id
+	_level_category_id = category_id
+	if not navigate_to(SCREEN_LEVELS):
+		_level_category_id = previous_category_id
+		return false
+
+	return true
 
 
 func _request_navigation(

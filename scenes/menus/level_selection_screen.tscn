@@ -1,0 +1,99 @@
+[gd_scene format=3 uid="uid://bd4vbbv4hng8q"]
+
+[ext_resource type="Script" uid="uid://c1yriy4roohor" path="res://scripts/ui/level_selection_screen.gd" id="1_w3pkt"]
+
+[node name="LevelSelectionScreen" type="Control" unique_id=866574009]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_w3pkt")
+
+[node name="Background" type="ColorRect" parent="." unique_id=225876075]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.960784, 0.945098, 0.909804, 1)
+
+[node name="MainMargin" type="MarginContainer" parent="." unique_id=1022880598]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 48
+theme_override_constants/margin_top = 48
+theme_override_constants/margin_right = 48
+theme_override_constants/margin_bottom = 32
+
+[node name="MainLayout" type="VBoxContainer" parent="MainMargin" unique_id=292467627]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 32
+
+[node name="Header" type="HBoxContainer" parent="MainMargin/MainLayout" unique_id=1557028847]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="BackButton" type="Button" parent="MainMargin/MainLayout/Header" unique_id=59762570]
+custom_minimum_size = Vector2(200, 96)
+layout_mode = 2
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 32
+text = "Back"
+
+[node name="HeaderSpacer" type="Control" parent="MainMargin/MainLayout/Header" unique_id=1666334462]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="TitleContainer" type="VBoxContainer" parent="MainMargin/MainLayout" unique_id=1324550495]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="MainMargin/MainLayout/TitleContainer" unique_id=45571542]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.317647, 0.282353, 0.235294, 1)
+theme_override_font_sizes/font_size = 64
+text = "Choose a Level"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="CategoryName" type="Label" parent="MainMargin/MainLayout/TitleContainer" unique_id=1197948145]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.505882, 0.458824, 0.407843, 1)
+theme_override_font_sizes/font_size = 36
+text = "Everyday World"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="LevelScroll" type="ScrollContainer" parent="MainMargin/MainLayout" unique_id=83380095]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="LevelList" type="VBoxContainer" parent="MainMargin/MainLayout/LevelScroll" unique_id=1931005362]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 24
+
+[node name="StatusLabel" type="Label" parent="MainMargin/MainLayout" unique_id=509998021]
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65098, 0.419608, 0.270588, 1)
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+autowrap_mode = 3

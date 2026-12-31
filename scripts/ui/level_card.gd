@@ -1,0 +1,76 @@
+extends PanelContainer
+
+signal level_selected(level_id: String)
+
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+
+@onready var thumbnail: TextureRect = $Content/ThumbnailContainer/Thumbnail
+@onready var placeholder_label: Label = $Content/ThumbnailContainer/PlaceholderLabel
+@onready var level_number_label: Label = $Content/Details/LevelNumber
+@onready var level_name_label: Label = $Content/Details/LevelName
+@onready var play_button: Button = $Content/Details/PlayButton
+
+var level_id: String = ""
+var level_number: int = 1
+var level_name: String = "The Garden"
+var thumbnail_path: String = ""
+var available: bool = true
+
+
+func _ready() -> void:
+	UI_STYLE.apply_primary_button(play_button)
+	level_number_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	level_name_label.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	play_button.pressed.connect(_on_play_pressed)
+	_refresh_display()
+
+
+# Explicit values keep this component independent of the level registry schema.
+# May be called before or after the card enters the scene tree.
+func configure(
+	p_level_id: String,
+	p_level_number: int,
+	p_level_name: String,
+	p_thumbnail_path: String = "",
+	p_available: bool = true
+) -> void:
+	level_id = p_level_id
+	level_number = p_level_number
+	level_name = p_level_name
+	thumbnail_path = p_thumbnail_path
+	available = p_available
+
+	if is_node_ready():
+		_refresh_display()
+
+
+func _refresh_display() -> void:
+	level_number_label.text = "Level %d" % level_number
+	level_name_label.text = level_name
+	play_button.text = "Play" if available else "Coming Soon"
+	play_button.disabled = not available or level_id.is_empty()
+	_configure_thumbnail()
+
+
+func _configure_thumbnail() -> void:
+	thumbnail.texture = null
+	thumbnail.hide()
+	placeholder_label.show()
+
+	if thumbnail_path.is_empty() or not ResourceLoader.exists(thumbnail_path, "Texture2D"):
+		return
+
+	var texture := ResourceLoader.load(thumbnail_path) as Texture2D
+	if texture == null:
+		return
+
+	thumbnail.texture = texture
+	thumbnail.show()
+	placeholder_label.hide()
+
+
+func _on_play_pressed() -> void:
+	if play_button.disabled or not available or level_id.is_empty():
+		return
+
+	level_selected.emit(level_id)

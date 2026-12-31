@@ -54,8 +54,21 @@ func _show_status(message: String) -> void:
 
 
 func _on_category_selected(category_id: String) -> void:
+	if NavigationManager.is_navigating() or back_button.disabled:
+		return
+
+	var category: Dictionary = LevelManager.get_category(category_id)
+	if category.is_empty() or not bool(category.get("enabled", true)):
+		return
+	if LevelManager.get_level_count(category_id, true) == 0:
+		return
+
+	status_label.hide()
 	print("Category selected: ", category_id)
 	category_selected.emit(category_id)
+
+	if not NavigationManager.navigate_to_levels(category_id):
+		_show_status("We couldn't open this world. Please try again.")
 
 
 func _on_back_pressed() -> void:

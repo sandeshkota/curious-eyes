@@ -9,6 +9,7 @@ const LEVEL_LOADER = preload(
 	"res://scripts/core/level_loader.gd"
 )
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 
 enum CompletionState {
 	IN_PROGRESS,
@@ -26,6 +27,12 @@ enum CompletionState {
 @onready var target_input_controller: TargetInputController = $TargetInputController
 @onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 @onready var error_overlay = $LevelErrorOverlay
+@onready var back_button: Button = $BackButton
+@onready var exit_confirmation: Control = $ExitConfirmation
+@onready var exit_title: Label = $ExitConfirmation/Center/Panel/Content/Title
+@onready var exit_message: Label = $ExitConfirmation/Center/Panel/Content/Message
+@onready var exit_stay_button: Button = $ExitConfirmation/Center/Panel/Content/Buttons/StayButton
+@onready var exit_leave_button: Button = $ExitConfirmation/Center/Panel/Content/Buttons/LeaveButton
 
 var current_level: Dictionary = {}
 var target_objects: Dictionary = {}
@@ -36,9 +43,12 @@ var scene_size: Vector2 = DEFAULT_SCENE_SIZE
 var is_level_completed: bool = false
 var level_session_id: int = 0
 var completion_state: CompletionState = CompletionState.IN_PROGRESS
+var _exit_pending: bool = false
+var _exit_input_was_enabled: bool = false
 	
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
+	_configure_exit_controls()
 	play_area.resized.connect(_fit_scene)
 
 	completion_overlay.replay_requested.connect(
@@ -191,7 +201,7 @@ func _fit_scene() -> void:
 
 
 func _on_object_found(object_id: String) -> void:
-	if is_level_completed:
+	if _exit_pending or exit_confirmation.visible or is_level_completed:
 		return
 
 	if found_objects.has(object_id):
@@ -407,6 +417,8 @@ func _unload_level() -> void:
 
 func _reset_gameplay_state() -> void:
 
+	_reset_exit_controls()
+
 	# Invalidate callbacks from the previous session.
 
 	level_session_id += 1
@@ -586,3 +598,104 @@ func is_category_completed() -> bool:
 func get_completion_state() -> CompletionState:
 
 	return completion_state
+
+
+# --------------------------------------------------
+# GAMEPLAY BACK NAVIGATION
+# --------------------------------------------------
+
+func _configure_exit_controls() -> void:
+	UI_STYLE.apply_secondary_button(back_button)
+	UI_STYLE.apply_primary_button(exit_stay_button)
+	UI_STYLE.apply_secondary_button(exit_leave_button)
+	exit_title.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	exit_message.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	back_button.pressed.connect(_on_back_pressed)
+	exit_stay_button.pressed.connect(_on_exit_stay_pressed)
+	exit_leave_button.pressed.connect(_on_exit_leave_pressed)
+	_reset_exit_controls()
+
+
+func _reset_exit_controls() -> void:
+	_exit_pending = false
+	_exit_input_was_enabled = false
+	back_button.disabled = false
+	exit_stay_button.disabled = false
+	exit_leave_button.disabled = false
+	exit_confirmation.hide()
+
+
+func _on_back_pressed() -> void:
+	if _exit_pending or exit_confirmation.visible or NavigationManager.is_navigating():
+		return
+
+	_exit_input_was_enabled = target_input_controller.input_enabled
+	target_input_controller.input_enabled = false
+
+	# Warn only when leaving an unfinished, partially played level.
+	if not is_level_completed and not found_objects.is_empty() and not error_overlay.visible:
+		exit_title.text = "Leave this adventure?"
+		exit_message.text = "You will start this level again."
+		exit_stay_button.text = "Keep Playing"
+		exit_leave_button.text = "Leave"
+		exit_confirmation.show()
+		exit_stay_button.grab_focus()
+		return
+
+	_leave_game()
+
+
+func _on_exit_stay_pressed() -> void:
+	if _exit_pending or not exit_confirmation.visible:
+		return
+
+	exit_confirmation.hide()
+	back_button.disabled = false
+	target_input_controller.input_enabled = (
+		_exit_input_was_enabled
+		and not is_level_completed
+		and not error_overlay.visible
+		and not current_level.is_empty()
+	)
+	_exit_input_was_enabled = false
+	back_button.grab_focus()
+
+
+func _on_exit_leave_pressed() -> void:
+	if not exit_confirmation.visible:
+		return
+
+	_leave_game()
+
+
+func _leave_game() -> void:
+	if _exit_pending or NavigationManager.is_navigating():
+		return
+
+	_exit_pending = true
+	back_button.disabled = true
+	exit_stay_button.disabled = true
+	exit_leave_button.disabled = true
+	target_input_controller.input_enabled = false
+
+	var accepted: bool = false
+	if NavigationManager.can_go_back():
+		accepted = NavigationManager.go_back()
+	else:
+		accepted = NavigationManager.navigate_to_root(NavigationManager.SCREEN_HOME)
+
+	if accepted:
+		# The current scene is released by SceneTree; don't reset gameplay early.
+		return
+
+	# Keep the current session and allow the child to retry or stay.
+	_exit_pending = false
+	back_button.disabled = false
+	exit_stay_button.disabled = false
+	exit_leave_button.disabled = false
+	exit_title.text = "Couldn't go back"
+	exit_message.text = "Please try again."
+	exit_stay_button.text = "Stay"
+	exit_leave_button.text = "Try Again"
+	exit_confirmation.show()
+	exit_stay_button.grab_focus()
