@@ -1,0 +1,57 @@
+[gd_scene format=3 uid="uid://b3kufcypoxf8d"]
+
+[ext_resource type="Script" uid="uid://24abdbaok51t" path="res://scripts/ui/level_error_overlay.gd" id="1_pnf77"]
+
+[node name="LevelErrorOverlay" type="Control" unique_id=917779263]
+z_index = 110
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_pnf77")
+
+[node name="DimBackground" type="ColorRect" parent="." unique_id=801220752]
+layout_mode = 0
+offset_right = 40.0
+offset_bottom = 40.0
+color = Color(0, 0, 0, 0.4627451)
+
+[node name="CenterContainer" type="CenterContainer" parent="." unique_id=551877893]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ErrorPanel" type="PanelContainer" parent="CenterContainer" unique_id=319333534]
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+
+[node name="Content" type="VBoxContainer" parent="CenterContainer/ErrorPanel" unique_id=1266154692]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ErrorIcon" type="TextureRect" parent="CenterContainer/ErrorPanel/Content" unique_id=1404691933]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="CenterContainer/ErrorPanel/Content" unique_id=721770783]
+layout_mode = 2
+
+[node name="Message" type="Label" parent="CenterContainer/ErrorPanel/Content" unique_id=89493387]
+layout_mode = 2
+
+[node name="ButtonSpacer" type="Control" parent="CenterContainer/ErrorPanel/Content" unique_id=1388036365]
+custom_minimum_size = Vector2(0, 12)
+layout_mode = 2
+
+[node name="RetryButton" type="Button" parent="CenterContainer/ErrorPanel/Content" unique_id=109752673]
+custom_minimum_size = Vector2(0, 68)
+layout_mode = 2

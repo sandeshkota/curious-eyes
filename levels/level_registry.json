@@ -1,0 +1,20 @@
+
+{
+	"schema_version": 1,
+	"categories": [
+		{
+			"id": "everyday_world",
+			"name": "Everyday World",
+			"description": "Discover hidden objects in familiar places.",
+			"thumbnail": null,
+			"enabled": true,
+			"levels": [
+				{
+					"id": "level_001",
+					"path": "res://levels/level_001.json",
+					"enabled": true
+				}
+			]
+		}
+	]
+}

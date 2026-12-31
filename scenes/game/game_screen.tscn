@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" uid="uid://bowchp7e6x464" path="res://scenes/components/level_complete_overlay.tscn" id="4_xbn6y"]
 [ext_resource type="Script" uid="uid://cqw1o52a6gmd0" path="res://scripts/game/target_input_controller.gd" id="5_874p4"]
 [ext_resource type="Script" uid="uid://boa8jy054rwk7" path="res://scripts/game/hitbox_debug_overlay.gd" id="6_xuyhh"]
+[ext_resource type="PackedScene" uid="uid://b3kufcypoxf8d" path="res://scenes/components/level_error_overlay.tscn" id="7_6qx3b"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
@@ -123,3 +124,11 @@ script = ExtResource("5_874p4")
 
 [node name="HitboxDebugOverlay" type="Node2D" parent="." unique_id=1979608540]
 script = ExtResource("6_xuyhh")
+
+[node name="LevelErrorOverlay" parent="." unique_id=917779263 instance=ExtResource("7_6qx3b")]
+layout_mode = 0
+anchors_preset = 0
+anchor_right = 0.0
+anchor_bottom = 0.0
+grow_horizontal = 1
+grow_vertical = 1

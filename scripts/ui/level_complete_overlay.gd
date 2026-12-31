@@ -18,6 +18,8 @@ signal next_level_requested
 @onready var next_level_button: Button = $CenterContainer/CompletionPanel/Content/NextLevelButton
 @onready var replay_button: Button = $CenterContainer/CompletionPanel/Content/ReplayButton
 
+var completion_tween: Tween
+var overlay_session_id: int = 0
 
 func _ready() -> void:
 	_configure_layout()
@@ -158,17 +160,25 @@ func _style_button(
 	button.add_theme_stylebox_override("disabled", disabled_style)
 
 
+
 func show_completion(
 	target_count: int,
 	has_next_level: bool = false
 ) -> void:
-	if visible:
-		return
 
-	message_label.text = "You found all %d objects!" % target_count
+	reset_overlay()
 
-	next_level_button.disabled = not has_next_level
-	replay_button.disabled = false
+	var active_session := overlay_session_id
+
+	$CenterContainer/CompletionPanel/Content/Message.text = \
+		"You found all %d objects!" % target_count
+
+	$CenterContainer/CompletionPanel/Content/NextLevelButton.disabled = \
+		not has_next_level
+
+	$CenterContainer/CompletionPanel/Content/ReplayButton.disabled = false
+
+	var panel := $CenterContainer/CompletionPanel as Control
 
 	modulate.a = 0.0
 
@@ -176,19 +186,24 @@ func show_completion(
 
 	await get_tree().process_frame
 
-	completion_panel.pivot_offset = completion_panel.size / 2.0
-	completion_panel.scale = Vector2(0.94, 0.94)
+	if active_session != overlay_session_id:
+		return
 
-	var tween := create_tween()
+	panel.pivot_offset = panel.size / 2.0
+	panel.scale = Vector2(0.94, 0.94)
 
-	tween.set_parallel(true)
+	completion_tween = create_tween()
+	completion_tween.set_parallel(true)
 
-	tween.tween_property(
-		self, "modulate:a", 1.0, 0.25
+	completion_tween.tween_property(
+		self,
+		"modulate:a",
+		1.0,
+		0.25
 	)
 
-	tween.tween_property(
-		completion_panel,
+	completion_tween.tween_property(
+		panel,
 		"scale",
 		Vector2.ONE,
 		0.30
@@ -210,3 +225,24 @@ func _on_next_level_pressed() -> void:
 	next_level_button.disabled = true
 
 	next_level_requested.emit()
+
+
+func reset_overlay() -> void:
+
+	overlay_session_id += 1
+
+	if completion_tween != null:
+		if completion_tween.is_valid():
+			completion_tween.kill()
+
+	completion_tween = null
+
+	hide()
+
+	modulate.a = 1.0
+
+	var panel := $CenterContainer/CompletionPanel as Control
+	panel.scale = Vector2.ONE
+
+	$CenterContainer/CompletionPanel/Content/NextLevelButton.disabled = true
+	$CenterContainer/CompletionPanel/Content/ReplayButton.disabled = false

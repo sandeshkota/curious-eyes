@@ -286,3 +286,11 @@ func _draw_last_tap() -> void:
 		22,
 		color
 	)
+
+func reset_debug_state() -> void:
+
+	last_tap_position = Vector2.ZERO
+	last_selected_id = ""
+	has_last_tap = false
+
+	queue_redraw()
