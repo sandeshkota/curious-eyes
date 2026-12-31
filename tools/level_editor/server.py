@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Loopback-only level authoring server. Python 3.10+, standard library only."""
 import argparse
+import base64
 import copy
 import hashlib
 import json
@@ -92,6 +93,8 @@ class Project:
         self.levels = contained(self.root, "levels")
         self.registry = contained(self.levels, "level_registry.json")
         self.backups = contained(self.root, ".godot/level_editor/backups")
+        self.bin = contained(self.root, "tools/level_editor/bin")
+        self.retired = contained(self.root, "tools/level_editor/retired_level_ids.json")
         self.config = config if config is not None else parse((EDITOR / "editor_config.json").read_bytes())
         self.validator = validator or self.godot_validate
         self.lock = threading.RLock()
@@ -225,6 +228,9 @@ class Project:
             validated = self.verify_level(data)
             path = request.get("path") or ("res://levels/" + data["id"] + ".json")
             p = self.level_path(path)
+            self.ensure_not_binned(data["id"], path)
+            if data["id"] in self.retired_ids():
+                raise Problem("This level ID was permanently retired. Choose a new ID.", 409)
             token = request.get("version")
             if p.exists():
                 old = p.read_bytes()
@@ -267,6 +273,9 @@ class Project:
             if cat is None:
                 raise Problem("Select an existing category.")
             level_id = level["data"]["id"]
+            self.ensure_not_binned(level_id, level["path"])
+            if level_id in self.retired_ids():
+                raise Problem("This level ID was permanently retired. Choose a new ID.", 409)
             enabled = request.get("enabled", True)
             if not isinstance(enabled, bool):
                 raise Problem("Enabled must be boolean")
@@ -309,6 +318,7 @@ class Project:
             if destination is None:
                 raise Problem("Select an existing destination category.")
             level_id = level["data"]["id"]
+            self.ensure_not_binned(level_id, level["path"])
             matches = [(c, i, entry) for c in categories for i, entry in enumerate(c["levels"])
                        if entry["id"] == level_id or entry["path"] == level["path"]]
             if len(matches) != 1:
@@ -325,6 +335,217 @@ class Project:
             destination["levels"].append(source["levels"].pop(index))
             return self.write_registry(snapshot, data,
                 f'Level moved from {source["name"]} to {destination["name"]}.', level=level)
+
+
+    def bin_path(self, level_id):
+        if not isinstance(level_id, str) or not ID.fullmatch(level_id):
+            raise Problem("Invalid Bin level ID")
+        return contained(self.bin, level_id + ".json")
+
+    def read_bin(self, level_id):
+        archive = self.bin_path(level_id)
+        if not archive.is_file():
+            raise Problem("Level not found in Bin", 404)
+        raw = archive.read_bytes()
+        try:
+            entry = parse(raw)
+            if entry["schema_version"] != 1 or entry["id"] != level_id:
+                raise ValueError("Invalid Bin metadata")
+            level_raw = base64.b64decode(entry["level_base64"], validate=True)
+            level = parse(level_raw)
+            if level.get("id") != level_id:
+                raise ValueError("Bin level ID mismatch")
+            path = self.level_path(entry["path"])
+            if entry["path"] != "res://" + path.relative_to(self.root).as_posix():
+                raise ValueError("Invalid original level path")
+            if entry["entry"] is not None and (entry["entry"]["id"] != level_id or entry["entry"]["path"] != entry["path"]):
+                raise ValueError("Bin registry entry mismatch")
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise Problem("Bin archive is invalid: " + level_id, 409) from e
+        return entry, level_raw, digest(raw)
+
+    def bin_records(self):
+        if not self.bin.exists():
+            return []
+        result = []
+        for path in sorted(self.bin.glob("*.json")):
+            if not path.is_file() or not path.resolve().is_relative_to(self.bin):
+                continue
+            item, raw, version = self.read_bin(path.stem)
+            result.append((item, raw, version))
+        return result
+
+    def registry_matches(self, data, level_id, path):
+        return [(c, i, entry) for c in data["categories"] for i, entry in enumerate(c["levels"])
+                if entry["id"] == level_id or self.level_path(entry["path"]) == self.level_path(path)]
+
+    def ensure_not_binned(self, level_id, path):
+        for item, _, _ in self.bin_records():
+            if item["id"] == level_id or self.level_path(item["path"]) == self.level_path(path):
+                raise Problem("The level ID or path is reserved by Bin. Restore or permanently delete it first.", 409)
+
+    def bin_conflict(self, item, registry, live):
+        return (self.level_path(item["path"]).exists()
+                or any(l["id"] == item["id"] for l in live)
+                or bool(self.registry_matches(registry, item["id"], item["path"])))
+
+    def list_bin(self):
+        with self.lock:
+            registry = self.registry_data()["data"]
+            live = self.list_levels()
+            return [{"id": item["id"], "name": parse(raw).get("name", item["id"]),
+                     "path": item["path"], "category": item["category"],
+                     "category_name": item["category_name"], "deleted_at": item["deleted_at"],
+                     "version": version, "conflict": self.bin_conflict(item, registry, live)}
+                    for item, raw, version in self.bin_records()]
+
+    def retired_ids(self):
+        if not self.retired.exists():
+            return []
+        value = parse(self.retired.read_bytes())
+        if not isinstance(value, list) or any(not isinstance(x, str) or not ID.fullmatch(x) for x in value):
+            raise Problem("Invalid retired level IDs", 409)
+        return value
+
+    def bootstrap(self):
+        with self.lock:
+            return {"assets": self.assets(), "levels": self.list_levels(), "registry": self.registry_data(),
+                    "bin": self.list_bin(), "retired_ids": self.retired_ids(), "config": {k: v for k, v in self.config.items() if k != "godot_executable"}}
+
+    def checked_registry(self, request):
+        snapshot = self.registry_data()
+        if snapshot["version"] != request.get("registry_version"):
+            raise Problem("Registry changed externally. Refresh and retry.", 409)
+        return snapshot
+
+    def trash_level(self, request):
+        """Archive the original bytes and registry entry before removing either live reference."""
+        with self.lock:
+            path = request.get("path")
+            level = self.read(path)
+            p = self.level_path(path)
+            if path != "res://" + p.relative_to(self.root).as_posix() or level["version"] != request.get("version"):
+                raise Problem("The saved level changed externally. Reopen before moving to Bin.", 409)
+            level_id = level["data"]["id"]
+            self.ensure_not_binned(level_id, path)
+            if any(l["id"] == level_id and self.level_path(l["path"]) != p for l in self.list_levels()):
+                raise Problem("Another active file has this level ID. Resolve before moving to Bin.", 409)
+            archive = self.bin_path(level_id)
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            matches = self.registry_matches(data, level_id, path)
+            if len(matches) > 1 or (matches and (matches[0][2]["id"] != level_id or matches[0][2]["path"] != path)):
+                raise Problem("Registry ID/path conflict. Resolve before moving to Bin.", 409)
+            source, index, entry = matches[0] if matches else (None, None, None)
+            expected_source = source["id"] if source else None
+            if request.get("source_category") != expected_source:
+                raise Problem("Source category has changed. Refresh before moving to Bin.", 409)
+            raw = p.read_bytes()
+            if digest(raw) != level["version"]:
+                raise Problem("Level changed externally. Reopen and retry.", 409)
+            # Preserve exact original bytes, enabled state, metadata and order.
+            record = {"schema_version": 1, "id": level_id, "path": path,
+                      "category": expected_source, "category_name": source["name"] if source else "Unregistered",
+                      "index": index, "entry": entry, "deleted_at": datetime.now(timezone.utc).isoformat(),
+                      "level_base64": base64.b64encode(raw).decode("ascii")}
+            if source:
+                source["levels"].pop(index)
+            # Durable recoverable copy comes first. The archive is not in levels/.
+            atomic_write(archive, encode(record))
+            result = None
+            original_registry = self.registry.read_bytes()
+            try:
+                if source:
+                    if digest(original_registry) != snapshot["version"]:
+                        raise Problem("Registry changed before Bin operation.", 409)
+                    result = self.write_registry(snapshot, data, "Level moved to Bin.", level=level)
+                elif self.registry_data()["version"] != snapshot["version"]:
+                    raise Problem("Registry changed before Bin operation.", 409)
+                if p.read_bytes() != raw:
+                    raise Problem("Level changed during Bin operation.", 409)
+                p.unlink()
+            except Exception:
+                # Roll back only a registry version we wrote; never overwrite external changes.
+                # Keep the archive if rollback cannot be verified.
+                if result and self.registry_data()["version"] == result["version"]:
+                    atomic_write(self.registry, original_registry)
+                if p.is_file() and p.read_bytes() == raw and self.registry_data()["version"] == snapshot["version"]:
+                    archive.unlink()
+                raise
+            return {"ok": True, "message": "Level moved to Bin.", "registry": self.registry_data(), "bin": self.list_bin()}
+
+    def restore_level(self, request):
+        with self.lock:
+            item, raw, version = self.read_bin(request.get("id"))
+            if version != request.get("version"):
+                raise Problem("Bin entry changed. Refresh before restoring.", 409)
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            if self.bin_conflict(item, data, self.list_levels()):
+                raise Problem("An active level or registry entry conflicts with this Bin item. Resolve it first.", 409)
+            destination_id = request.get("category", item["category"])
+            destination = next((c for c in data["categories"] if c["id"] == destination_id), None) if destination_id is not None else None
+            if destination_id is not None and destination is None:
+                raise Problem("Select an existing destination category or Unregistered.")
+            level = parse(raw)
+            if destination:
+                self.verify_level(level)
+                entry = copy.deepcopy(item["entry"]) if item["entry"] is not None else {"id": item["id"], "path": item["path"], "enabled": True}
+                if destination_id == item["category"] and isinstance(item["index"], int):
+                    destination["levels"].insert(max(0, min(item["index"], len(destination["levels"]))), entry)
+                else:
+                    destination["levels"].append(entry)
+            archive = self.bin_path(item["id"])
+            path = self.level_path(item["path"])
+            original_registry = self.registry.read_bytes()
+            if digest(original_registry) != snapshot["version"] or path.exists():
+                raise Problem("Registry or level path changed. Refresh and retry.", 409)
+            result = None
+            # Restore the live file first; the validator checks registered file existence.
+            atomic_write(path, raw)
+            try:
+                if destination:
+                    result = self.write_registry(snapshot, data, "Level restored.", level={"path": item["path"], "version": digest(raw)})
+                elif self.registry_data()["version"] != snapshot["version"]:
+                    raise Problem("Registry changed during restore.", 409)
+                if digest(archive.read_bytes()) != version:
+                    raise Problem("Bin entry changed during restore.", 409)
+                archive.unlink()
+            except Exception:
+                if result and self.registry_data()["version"] == result["version"]:
+                    atomic_write(self.registry, original_registry)
+                if path.is_file() and path.read_bytes() == raw and self.registry_data()["version"] == snapshot["version"]:
+                    path.unlink()
+                raise
+            return {"ok": True, "message": "Level restored.", "path": item["path"],
+                    "registry": self.registry_data(), "bin": self.list_bin()}
+
+    def delete_bin_level(self, request):
+        with self.lock:
+            item, _, version = self.read_bin(request.get("id"))
+            if version != request.get("version"):
+                raise Problem("Bin entry changed. Refresh before deleting.", 409)
+            if request.get("confirm_id") != item["id"]:
+                raise Problem("Type the exact level ID to confirm permanent deletion.")
+            registry = self.checked_registry(request)["data"]
+            if self.bin_conflict(item, registry, self.list_levels()):
+                raise Problem("An active level or registry entry conflicts with this Bin item. Resolve it first.", 409)
+            archive = self.bin_path(item["id"])
+            if digest(archive.read_bytes()) != version:
+                raise Problem("Bin entry changed during deletion. Refresh and retry.", 409)
+            # Retire only the ID (not artwork or level contents) so a future
+            # level cannot accidentally inherit an old player's completion.
+            old_ids = self.retired.read_bytes() if self.retired.exists() else None
+            atomic_write(self.retired, encode(sorted(set(self.retired_ids()) | {item["id"]})))
+            try:
+                archive.unlink()
+            except OSError:
+                if old_ids is None:
+                    self.retired.unlink()
+                else:
+                    atomic_write(self.retired, old_ids)
+                raise
+            return {"ok": True, "message": "Level permanently deleted from Bin.", "bin": self.list_bin()}
 
 
 
@@ -362,8 +583,7 @@ class Handler(BaseHTTPRequestHandler):
                     file = EDITOR / STATIC[url.path]
                     self.send_bytes(file.read_bytes(), mimetypes.guess_type(file)[0] or "text/plain")
                 elif url.path == "/api/bootstrap":
-                    self.respond({"assets": p.assets(), "levels": p.list_levels(), "registry": p.registry_data(),
-                                  "config": {k: v for k, v in p.config.items() if k != "godot_executable"}})
+                    self.respond(p.bootstrap())
                 elif url.path == "/api/asset":
                     file = p.asset_path(q.get("path", [""])[0])
                     self.send_bytes(file.read_bytes(), mimetypes.guess_type(file)[0] or "application/octet-stream")
@@ -388,6 +608,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.register(body))
                 elif url.path == "/api/move-level":
                     self.respond(p.move_level(body))
+                elif url.path == "/api/trash-level":
+                    self.respond(p.trash_level(body))
+                elif url.path == "/api/restore-level":
+                    self.respond(p.restore_level(body))
+                elif url.path == "/api/delete-bin-level":
+                    self.respond(p.delete_bin_level(body))
                 else:
                     raise Problem("Not found", 404)
         except Problem as e:

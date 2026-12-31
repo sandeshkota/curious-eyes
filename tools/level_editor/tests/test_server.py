@@ -222,11 +222,131 @@ class EditorTests(unittest.TestCase):
         with urlopen(Request(url+"/api/move-level", data=encode(self.move_request(saved)), headers={"Content-Type":"application/json"}), timeout=5) as res:
             result = json.load(res)
             self.assertEqual(result["data"]["categories"][1]["levels"][0]["id"], self.data["id"])
+        with urlopen(Request(url+"/api/trash-level", data=encode(self.trash_request(saved, source="b")), headers={"Content-Type":"application/json"}), timeout=5) as res:
+            item = json.load(res)["bin"][0]
+        with urlopen(Request(url+"/api/restore-level", data=encode(self.bin_request(item, category="b")), headers={"Content-Type":"application/json"}), timeout=5) as res:
+            self.assertTrue(json.load(res)["ok"])
         with self.assertRaises(HTTPError) as error:
             urlopen(Request(url+"/api/save", data=encode({"data":self.data}), headers={"Content-Type":"application/json", "Origin":"https://other.example"}))
         self.assertEqual(error.exception.code, 403)
         with self.assertRaises(HTTPError):
             urlopen(url+"/api/asset?path=res://project.godot")
+
+
+    def trash_request(self, saved, source="a"):
+        return {**self.registration(saved), "source_category": source}
+
+    def bin_request(self, item, **extra):
+        return {"id": item["id"], "version": item["version"],
+                "registry_version": self.project.registry_data()["version"], **extra}
+
+    def test_bin_round_trip_preserves_bytes_order_and_disabled_metadata(self):
+        saved = self.save()
+        self.project.register({**self.registration(saved), "enabled": False})
+        registry = self.project.registry_data()["data"]
+        registry["categories"][0]["levels"][0]["future"] = {"value": 42}
+        registry["categories"][0]["levels"].append({"id": "other", "path": "res://levels/other.json", "enabled": False})
+        self.project.registry.write_bytes(encode(registry))
+        raw = self.project.level_path(saved["path"]).read_bytes()
+        self.project.trash_level(self.trash_request(saved))
+        self.assertFalse(self.project.level_path(saved["path"]).exists())
+        self.assertFalse(any(x["id"] == self.data["id"] for x in self.project.list_levels()))
+        self.assertEqual([l["id"] for l in self.project.registry_data()["data"]["categories"][0]["levels"]], ["other"])
+        item = self.project.list_bin()[0]
+        self.assertEqual(item["category"], "a")
+        self.assertFalse(item["conflict"])
+        self.assertTrue(self.project.bin.is_relative_to(self.root / "tools/level_editor"))
+        self.assertRaises(Problem, self.save)
+        restored = self.project.restore_level(self.bin_request(item, category="a"))
+        self.assertEqual(restored["path"], saved["path"])
+        self.assertEqual(self.project.level_path(saved["path"]).read_bytes(), raw)
+        self.assertEqual(self.project.registry_data()["data"], registry)
+        self.assertEqual(self.project.list_bin(), [])
+
+    def test_bin_unregistered_restore_to_another_category(self):
+        saved = self.save()
+        self.project.trash_level(self.trash_request(saved, source=None))
+        item = self.project.list_bin()[0]
+        self.assertIsNone(item["category"])
+        self.project.restore_level(self.bin_request(item, category="b"))
+        self.assertEqual(self.project.registry_data()["data"]["categories"][1]["levels"][0]["id"], self.data["id"])
+
+    def test_bin_restore_to_unregistered(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        self.project.trash_level(self.trash_request(saved))
+        self.project.restore_level(self.bin_request(self.project.list_bin()[0], category=None))
+        self.assertEqual(self.project.registry_data()["data"]["categories"][0]["levels"], [])
+        self.assertEqual(self.project.read(saved["path"])["data"], self.data)
+
+    def test_bin_rejects_stale_source_and_registry_versions(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        req = self.trash_request(saved)
+        for mutation in ({"version": "stale"}, {"registry_version": "stale"}, {"source_category": "b"}):
+            with self.assertRaises(Problem):
+                self.project.trash_level({**req, **mutation})
+        self.assertEqual(self.project.list_bin(), [])
+        self.assertTrue(self.project.level_path(saved["path"]).exists())
+
+    def test_bin_validator_failure_rolls_back_archive_and_registry(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        before = self.project.registry_data()
+        self.project.validator = lambda kind, data: ["Rejected"] if kind == "registry" else []
+        with self.assertRaises(Problem):
+            self.project.trash_level(self.trash_request(saved))
+        self.assertEqual(self.project.registry_data(), before)
+        self.assertEqual(self.project.list_bin(), [])
+        self.assertTrue(self.project.level_path(saved["path"]).is_file())
+
+    def test_bin_restore_validation_failure_retains_archive(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        self.project.trash_level(self.trash_request(saved))
+        item = self.project.list_bin()[0]
+        self.project.validator = lambda kind, data: ["Rejected"] if kind == "registry" else []
+        with self.assertRaises(Problem):
+            self.project.restore_level(self.bin_request(item))
+        self.assertEqual(self.project.list_bin(), [item])
+        self.assertFalse(self.project.level_path(saved["path"]).exists())
+        self.assertEqual(self.project.registry_data()["data"]["categories"][0]["levels"], [])
+
+    def test_bin_conflict_prevents_overwrite_or_purge(self):
+        saved = self.save()
+        self.project.register(self.registration(saved))
+        self.project.trash_level(self.trash_request(saved))
+        item = self.project.list_bin()[0]
+        self.project.level_path(saved["path"]).write_bytes(encode({**self.data, "name": "External copy"}))
+        self.assertTrue(self.project.list_bin()[0]["conflict"])
+        with self.assertRaises(Problem):
+            self.project.restore_level(self.bin_request(item))
+        with self.assertRaises(Problem):
+            self.project.delete_bin_level(self.bin_request(item, confirm_id=item["id"]))
+        self.assertEqual(self.project.read(saved["path"])["data"]["name"], "External copy")
+
+    def test_bin_permanent_delete_confirmation_and_retired_id(self):
+        saved = self.save()
+        self.project.trash_level(self.trash_request(saved, source=None))
+        item = self.project.list_bin()[0]
+        with self.assertRaises(Problem):
+            self.project.delete_bin_level(self.bin_request(item, confirm_id="wrong"))
+        with self.assertRaises(Problem):
+            self.project.delete_bin_level({**self.bin_request(item, confirm_id=item["id"]), "version": "old"})
+        self.project.delete_bin_level(self.bin_request(item, confirm_id=item["id"]))
+        self.assertEqual(self.project.list_bin(), [])
+        self.assertFalse(self.project.bin_path(item["id"]).exists())
+        self.assertIn(item["id"], self.project.retired_ids())
+        self.assertRaises(Problem, self.save)
+        self.assertTrue((self.root / "assets/objects/test.png").exists())
+
+    def test_bin_persists_across_server_restart(self):
+        saved = self.save()
+        self.project.trash_level(self.trash_request(saved, source=None))
+        reopened = Project(self.root, validator=self.project.validator)
+        self.assertEqual(reopened.list_bin(), self.project.list_bin())
+        self.assertEqual(reopened.bootstrap()["levels"], [])
+        self.assertEqual(len(reopened.bootstrap()["bin"]), 1)
 
 
 class RealGodotTests(unittest.TestCase):

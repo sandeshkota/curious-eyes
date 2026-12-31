@@ -102,7 +102,7 @@ func _run() -> void:
 	check(nav.navigate_to_root("settings"), "Open Settings")
 	await settle()
 	var screen = current_scene
-	check(screen.toggles.size() == 10, "All ten existing and new controls")
+	check(screen.toggles.size() == settings.DEFAULTS.size(), "All preference controls")
 	check(screen.toggles["reduced_motion"].text == "OFF" and screen.toggles["miss_feedback"].text == "ON", "Explicit toggle labels")
 	for key in ["reduced_motion", "large_clues", "clearer_clues", "soft_scene", "break_reminders"]:
 		screen.toggles[key].button_pressed = true

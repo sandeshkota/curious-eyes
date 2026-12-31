@@ -184,6 +184,8 @@ func _apply_validated_level(new_level: Dictionary) -> bool:
 	target_input_controller.input_enabled = true
 	_refresh_zoom_controls()
 	hint_controller.reset_session(current_level)
+	if is_instance_valid(SettingsManager.audio_manager):
+		SettingsManager.audio_manager.level_started()
 
 	#print("Level loaded: ", current_level["name"])
 	#print("Scene dimensions: ", scene_size)
@@ -303,6 +305,7 @@ func _on_object_found(object_id: String) -> void:
 		return
 
 	found_objects[object_id] = true
+	SettingsManager.play_effect("found")
 	hint_controller.notify_object_found(object_id)
 
 	target_tray.mark_found(object_id)
@@ -419,6 +422,10 @@ func _complete_level() -> void:
 		return
 
 	tap_feedback_controller.clear_feedback()
+	# A newly earned achievement or trophy uses the special reward cue instead
+	# of layering it over the ordinary completion sound.
+	var earned_reward: bool = not rewards.get("badges_earned", []).is_empty() or not rewards.get("worlds_earned", []).is_empty()
+	SettingsManager.play_effect("reward" if earned_reward else "complete")
 
 	if is_category_completed():
 
@@ -845,6 +852,8 @@ func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String)
 		return
 	if is_level_completed and selected_id.is_empty():
 		return
+	if selected_id.is_empty():
+		SettingsManager.play_effect("miss")
 	if SettingsManager.enabled("tap_feedback"):
 		tap_feedback_controller.show_feedback(viewport_position, not selected_id.is_empty())
 
@@ -953,7 +962,10 @@ func _refresh_hint_button() -> void:
 func _on_hint_pressed() -> void:
 	if not _can_use_hint():
 		return
-	if hint_controller.request_hint(target_objects, found_objects) and scene_zoom.zoom_factor > 1.0:
+	var requested: bool = hint_controller.request_hint(target_objects, found_objects)
+	if requested:
+		SettingsManager.play_effect("hint")
+	if requested and scene_zoom.zoom_factor > 1.0:
 		# A hint can select an object outside the current zoomed viewport.
 		# Recenter if needed without spending another hint or changing zoom.
 		var target = target_objects.get(hint_controller.active_target_id)

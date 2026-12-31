@@ -3,6 +3,9 @@ extends Control
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const DANGER_COLOR = Color("#9C4D43")
 var toggles: Dictionary = {}
+var volume_sliders: Dictionary = {}
+var volume_labels: Dictionary = {}
+var _volume_dragging: Dictionary = {}
 var status: Label
 var back: Button
 var restore_defaults_button: Button
@@ -54,8 +57,11 @@ func _ready() -> void:
 	_add_toggle(content, "soft_scene", "Softer scene lighting", "Slightly soften the brightness and colors of the picture.")
 	_add_toggle(content, "break_reminders", "Break reminders", "Show an occasional, dismissible reminder to rest during play.")
 	content.add_child(_label("Audio", 34))
-	_add_toggle(content, "music", "Music", "Preference saved for the upcoming audio feature.")
-	_add_toggle(content, "sound_effects", "Sound effects", "Preference saved for the upcoming audio feature.")
+	_add_toggle(content, "music", "Music", "Play gentle background music.")
+	_add_volume(content, "music", "Music volume")
+	_add_toggle(content, "sound_effects", "Sound effects", "Hear discovery, hint, completion and reward cues.")
+	_add_volume(content, "sound_effects", "Effects volume")
+	_add_toggle(content, "miss_sound", "Wrong-tap sound", "Optional soft sound when a tap misses an object. Requires sound effects.")
 	content.add_child(_label("Saved data", 34))
 	restore_defaults_button = _action_button("Restore default settings")
 	content.add_child(restore_defaults_button)
@@ -131,6 +137,60 @@ func _add_toggle(parent: VBoxContainer, key: String, title: String, description:
 	button.toggled.connect(_changed.bind(key))
 
 
+func _add_volume(parent: VBoxContainer, key: String, title: String) -> void:
+	var card := PanelContainer.new()
+	var style := UI_STYLE.create_button_style(Color("#FFFCF4"), Color("#DED7CA"), 24)
+	card.add_theme_stylebox_override("panel", style)
+	parent.add_child(card)
+	var column := VBoxContainer.new()
+	card.add_child(column)
+	var row := HBoxContainer.new()
+	column.add_child(row)
+	var heading := _label(title, 32)
+	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(heading)
+	var value := _label("", 32, true)
+	row.add_child(value)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.custom_minimum_size.y = 88
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.accessibility_name = title
+	column.add_child(slider)
+	volume_sliders[key] = slider
+	volume_labels[key] = value
+	# Only write once a drag ends; keyboard adjustments save on value_changed.
+	slider.value_changed.connect(_volume_changed.bind(key))
+	slider.drag_started.connect(func(): _volume_dragging[key] = true)
+	slider.drag_ended.connect(_volume_drag_ended.bind(key))
+
+
+func _volume_changed(value: float, key: String) -> void:
+	volume_labels[key].text = "%d%%" % roundi(value * 100.0)
+	# Godot reports dragging through mouse/touch state; defer commit during drag.
+	if not _volume_dragging.get(key, false):
+		_save_volume(value, key)
+
+
+func _volume_drag_ended(changed: bool, key: String) -> void:
+	_volume_dragging[key] = false
+	if changed:
+		_save_volume(volume_sliders[key].value, key)
+
+
+func _save_volume(value: float, key: String) -> void:
+	if reset_confirmation.visible:
+		_refresh()
+		return
+	if SettingsManager.set_volume(key, value):
+		_set_status("Settings saved.")
+	else:
+		_refresh()
+		_set_status(SettingsManager.last_error)
+
+
 func _style_toggle(button: Button, active: bool) -> void:
 	# Large pill with an explicit state label, not a tiny CheckButton icon.
 	if active:
@@ -164,6 +224,10 @@ func _refresh() -> void:
 		var active: bool = SettingsManager.enabled(key)
 		toggles[key].set_pressed_no_signal(active)
 		_style_toggle(toggles[key], active)
+	for key in volume_sliders:
+		var value: float = SettingsManager.volume(key)
+		volume_sliders[key].set_value_no_signal(value)
+		volume_labels[key].text = "%d%%" % roundi(value * 100.0)
 
 
 func _set_status(message: String) -> void:
@@ -237,6 +301,8 @@ func _fit_reset_panel() -> void:
 func _set_options_disabled(disabled: bool) -> void:
 	for key in toggles:
 		toggles[key].disabled = disabled
+	for key in volume_sliders:
+		volume_sliders[key].editable = not disabled
 	back.disabled = disabled
 	restore_defaults_button.disabled = disabled
 	reset_progress_button.disabled = disabled

@@ -52,4 +52,13 @@
   <p class="help" id="moveStatus" role="status" aria-live="polite"></p>
   <div class="dialogButtons"><button value="cancel" id="cancelMove">Cancel</button><button type="button" class="primary" id="confirmMove">Move level</button></div>
 </form></dialog>
+<dialog id="binDialog"><form method="dialog">
+  <h2 id="binTitle"></h2>
+  <p id="binLevel"></p>
+  <p class="help" id="binHelp"></p>
+  <label id="binDestinationRow" hidden>Restore to<select id="binDestination"></select></label>
+  <label id="binConfirmRow" hidden>Type the level ID<input id="binConfirmId" autocomplete="off"></label>
+  <p class="help" id="binStatus" role="status" aria-live="polite"></p>
+  <div class="dialogButtons"><button value="cancel" id="cancelBin">Cancel</button><button type="button" id="confirmBin">Confirm</button></div>
+</form></dialog>
 </body></html>

@@ -172,3 +172,18 @@ Before committing, manually open The Garden, create a temporary duplicate,
 add/drag/resize a sprite, try all shapes, preview it, undo/redo, save and
 register a trial level, and play it in Godot. Remove the trial level and its
 registry entry afterward if not needed. Confirm both exports behave normally.
+
+## Recoverable level deletion (Step 70)
+
+For a saved level without pending edits, use **Move to Bin** in Level details
+and confirm. The level is removed from the game's registry and normal level
+files. Expand **Bin (editor only)** in Categories & levels to restore the
+level to its original category (with its saved order and enabled status),
+another category, or Unregistered. **Delete permanently** requires typing the
+exact level ID. Shared art, player progress, existing backups and Git history
+are preserved. Permanently deleted IDs are retired to avoid accidental reuse.
+
+Keep `tools/level_editor/bin/` and `tools/level_editor/retired_level_ids.json`
+in your project backups if present. Both are editor-only files, covered by
+the editor's existing export exclusion. See `docs/step70_audio_and_bin.md`
+for further details.

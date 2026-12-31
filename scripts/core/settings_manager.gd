@@ -1,11 +1,14 @@
 extends Node
 
 signal settings_changed
+const AUDIO_MANAGER = preload("res://scripts/core/audio_manager.gd")
+const VOLUME_DEFAULTS = {"music": 0.35, "sound_effects": 0.55}
 const DEFAULTS = {
 	"tap_feedback": true,
 	"adaptive_touch": true,
 	"music": true,
 	"sound_effects": true,
+	"miss_sound": false,
 	"miss_feedback": true,
 	"reduced_motion": false,
 	"large_clues": false,
@@ -14,6 +17,8 @@ const DEFAULTS = {
 	"break_reminders": false
 }
 var settings: Dictionary = DEFAULTS.duplicate()
+var volumes: Dictionary = VOLUME_DEFAULTS.duplicate()
+var audio_manager: Node
 var save_path: String = "user://settings_v1.cfg"
 var last_error: String = ""
 # Stored beside preferences, not in level progress. Older v1 files default to unseen.
@@ -23,12 +28,33 @@ var _session_tutorial_revision: int = 0
 func _ready() -> void:
 	if not OS.get_cmdline_args().has("--script"):
 		reload_settings()
+	audio_manager = AUDIO_MANAGER.new()
+	audio_manager.name = "AudioManager"
+	audio_manager.settings_manager = self
+	add_child(audio_manager)
 
 func enabled(key: String) -> bool:
 	return settings.get(key, false) == true
 
+func volume(key: String) -> float:
+	return float(volumes.get(key, 0.0))
+
+
+func set_volume(key: String, value: float) -> bool:
+	if not VOLUME_DEFAULTS.has(key) or not is_finite(value) or value < 0.0 or value > 1.0:
+		return false
+	var next := volumes.duplicate()
+	next[key] = value
+	return _commit(settings.duplicate(), -1, next)
+
+
+func play_effect(event_id: String) -> bool:
+	return audio_manager.play_effect(event_id) if is_instance_valid(audio_manager) else false
+
+
 func reload_settings() -> void:
 	settings = DEFAULTS.duplicate()
+	volumes = VOLUME_DEFAULTS.duplicate()
 	tutorial_seen_revision = 0
 	_session_tutorial_revision = 0
 	last_error = ""
@@ -39,6 +65,10 @@ func reload_settings() -> void:
 			var value: Variant = cfg.get_value("preferences", key, DEFAULTS[key])
 			if value is bool:
 				settings[key] = value
+		for key in VOLUME_DEFAULTS:
+			var value: Variant = cfg.get_value("audio", key, VOLUME_DEFAULTS[key])
+			if (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) <= 1.0:
+				volumes[key] = float(value)
 		var revision: Variant = cfg.get_value("onboarding", "seen_revision", 0)
 		if revision is int and revision >= 0 and revision <= 1000:
 			tutorial_seen_revision = revision
@@ -55,7 +85,7 @@ func set_preference(key: String, value: bool) -> bool:
 	return _commit(next)
 
 func reset_defaults() -> bool:
-	return _commit(DEFAULTS.duplicate())
+	return _commit(DEFAULTS.duplicate(), -1, VOLUME_DEFAULTS.duplicate())
 
 func has_seen_tutorial(revision: int) -> bool:
 	return maxi(tutorial_seen_revision, _session_tutorial_revision) >= revision
@@ -73,7 +103,7 @@ func mark_tutorial_seen(revision: int) -> bool:
 	return _commit(settings.duplicate(), revision)
 
 
-func _commit(next: Dictionary, seen_revision: int = -1) -> bool:
+func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary = {}) -> bool:
 	last_error = ""
 	var cfg := ConfigFile.new()
 	var revision := tutorial_seen_revision if seen_revision < 0 else maxi(tutorial_seen_revision, seen_revision)
@@ -81,11 +111,15 @@ func _commit(next: Dictionary, seen_revision: int = -1) -> bool:
 	cfg.set_value("onboarding", "seen_revision", revision)
 	for key in DEFAULTS:
 		cfg.set_value("preferences", key, next[key])
+	var saved_volumes := volumes if next_volumes.is_empty() else next_volumes
+	for key in VOLUME_DEFAULTS:
+		cfg.set_value("audio", key, saved_volumes[key])
 	var temp := save_path + ".tmp"
 	if cfg.save(temp) != OK or DirAccess.rename_absolute(temp, save_path) != OK:
 		last_error = "Couldn't save settings. Please try again."
 		return false
 	settings = next
+	volumes = saved_volumes.duplicate()
 	tutorial_seen_revision = revision
 	_session_tutorial_revision = maxi(_session_tutorial_revision, revision)
 	settings_changed.emit()

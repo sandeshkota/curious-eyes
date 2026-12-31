@@ -4,7 +4,7 @@ const state={boot:null,data:null,path:null,version:null,saved:null,category:"",s
 const view={scale:1,x:0,y:0}, images=new Map();
 let drag=null, pendingDraw=false, space=false, fitPending=false;
 const groupOpen=new Map();
-let moveContext=null;
+let moveContext=null, binContext=null;
 const assetURL=p=>"/api/asset?path="+encodeURIComponent(p);
 const textName=p=>p.split("/").at(-1).replace(/\.[^.]+$/,"").replace(/_/g," ");
 const selected=()=>state.data?.targets.find(t=>t.id===state.selected);
@@ -52,7 +52,7 @@ function reset(data,path=null,version=null){
   renderAll();requestFit();
 }
 function nextId(){
-  const used=new Set([...state.boot.levels.map(l=>l.id),...state.boot.registry.data.categories.flatMap(c=>c.levels.map(l=>l.id)),state.data?.id]);
+  const used=new Set([...state.boot.levels.map(l=>l.id),...(state.boot.bin||[]).map(l=>l.id),...(state.boot.retired_ids||[]),...state.boot.registry.data.categories.flatMap(c=>c.levels.map(l=>l.id)),state.data?.id]);
   let n=1;while(used.has("level_"+String(n).padStart(3,"0")))n++;
   return "level_"+String(n).padStart(3,"0");
 }
@@ -169,6 +169,12 @@ function renderMetadata(){
   }else{
     field(grid,"Category (for registration)",state.category,v=>state.category=v,{wide:true,options:state.boot.registry.data.categories.map(c=>({value:c.id,label:c.name+(c.enabled===false?" (disabled)":"")}))});
     details.append(node("p","help","Not registered yet."));
+  }
+  if(state.path){
+    const remove=button("Move to Bin",()=>openTrashDialog(),"danger bin-action");
+    remove.disabled=state.busy||dirty()||state.mode!=="edit";
+    remove.title=dirty()?"Save changes first":"Remove this saved level from the game and keep a recoverable copy";
+    details.append(remove);
   }
   const scene=group(root,"inspector:scene","Scene & background"), sceneGrid=node("div","fields");scene.append(sceneGrid);
   field(sceneGrid,"Scene width",data.scene_size.width,v=>modify(()=>data.scene_size.width=v),{type:"number",min:1,step:"any"});
@@ -296,6 +302,17 @@ function renderLevelList(){
       b.append(node("span","level-title",entry.name||entry.id),node("small","level-subtitle",entry.id+(entry.missing?" · Missing / ID mismatch":entry.enabled===false?" · Disabled":"")));
       body.append(b);
     }
+  }
+  const bin=state.boot.bin||[], binBody=group(root,"level:bin","Bin (editor only)",false,bin.length);
+  if(!bin.length)binBody.append(node("p","empty-group","Bin is empty"));
+  for(const entry of bin){
+    const row=node("div","bin-row");
+    row.append(node("strong","level-title",entry.name||entry.id),node("small","level-subtitle",entry.id+" · Formerly "+entry.category_name));
+    if(entry.conflict)row.append(node("p","help","Active file or registry conflict; resolve before restoring or deleting."));
+    const restore=button("Restore",()=>openBinDialog("restore",entry),"bin-action");
+    const remove=button("Delete permanently",()=>openBinDialog("delete",entry),"danger bin-action");
+    restore.disabled=remove.disabled=state.busy||entry.conflict;
+    row.append(restore,remove);binBody.append(row);
   }
 }
 function openLevel(path){
@@ -543,9 +560,72 @@ $("confirmMove").onclick=()=>busy(async()=>{
   }catch(e){$("moveStatus").textContent=e.message;throw e;}
   finally{$("cancelMove").disabled=false;$("moveCategory").disabled=false;$("confirmMove").disabled=false;}
 });
+function showBinDialog(action,entry){
+  binContext={action,entry,registry_version:state.boot.registry.version};
+  $("binTitle").textContent=action==="trash"?"Move level to Bin?":action==="restore"?"Restore level":"Permanently delete level?";
+  $("binLevel").textContent=entry.name+" · "+entry.id;
+  $("binHelp").textContent=action==="trash"?"This removes the saved level from the category and the game. It can be restored from Bin. Artwork and saved player data are not deleted.":action==="restore"?"Restore the same level ID and file. Its original enabled status and category order are retained when restoring to the original category.":"This removes the recoverable level from the Bin. Shared assets and previous Git history or backups are not deleted.";
+  $("binDestinationRow").hidden=action!=="restore";
+  $("binConfirmRow").hidden=action!=="delete";
+  $("binConfirmId").value="";
+  $("binStatus").textContent="";
+  $("confirmBin").textContent=action==="trash"?"Move to Bin":action==="restore"?"Restore level":"Delete permanently";
+  $("confirmBin").className=action==="restore"?"primary":"danger";
+  $("confirmBin").disabled=action==="delete";
+  if(action==="restore"){
+    const select=$("binDestination");
+    select.replaceChildren(new Option("Unregistered","__unregistered__"));
+    for(const c of state.boot.registry.data.categories)select.append(new Option(c.name+(c.enabled===false?" (disabled)":""),c.id));
+    select.value=state.boot.registry.data.categories.some(c=>c.id===entry.category)?entry.category:"__unregistered__";
+  }
+  $("binDialog").showModal();
+  $("cancelBin").focus();
+}
+function openTrashDialog(){
+  if(state.busy||dirty()||!state.path||state.mode!=="edit")return;
+  showBinDialog("trash",{name:state.data.name,id:state.data.id,path:state.path,version:state.version,source_category:registeredCategory()?.id??null});
+}
+function openBinDialog(action,entry){
+  if(state.busy||entry.conflict)return;
+  showBinDialog(action,entry);
+}
+$("binConfirmId").oninput=()=>{$("confirmBin").disabled=!binContext||$("binConfirmId").value!==binContext.entry.id;};
+$("binDialog").addEventListener("close",()=>{binContext=null;});
+$("binDialog").addEventListener("cancel",e=>{if(state.busy)e.preventDefault();});
+$("confirmBin").onclick=()=>busy(async()=>{
+  if(!binContext)return;
+  const {action,entry,registry_version}=binContext;
+  const body={version:entry.version,registry_version,id:entry.id};
+  if(action==="delete"&&$("binConfirmId").value!==entry.id)return;
+  if(action==="trash")Object.assign(body,{path:entry.path,source_category:entry.source_category});
+  if(action==="restore")body.category=$("binDestination").value==="__unregistered__"?null:$("binDestination").value;
+  if(action==="delete")body.confirm_id=$("binConfirmId").value;
+  for(const id of ["confirmBin","cancelBin","binDestination","binConfirmId"])$(id).disabled=true;
+  try{
+    const result=await api(action==="trash"?"/api/trash-level":action==="restore"?"/api/restore-level":"/api/delete-bin-level",body);
+    state.boot=await api("/api/bootstrap");
+    if(action==="trash"){
+      groupOpen.set("level:bin",true);
+      const first=state.boot.levels[0];
+      if(first){const next=await api("/api/level?path="+encodeURIComponent(first.path));reset(next.data,next.path,next.version);}
+      else newLevel();
+    }else{
+      syncCategory();
+      if(action==="restore"){
+        const category=registeredCategory(result.path);
+        expandLevelGroup(category);
+      }
+    }
+    $("binDialog").close();status(result.message,"good");
+  }catch(e){$("binStatus").textContent=e.message;throw e;}
+  finally{
+    for(const id of ["cancelBin","binDestination","binConfirmId"])$(id).disabled=false;
+    $("confirmBin").disabled=action==="delete"&&$("binConfirmId").value!==entry.id;
+  }
+});
 window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("keydown",e=>{
-  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open)return;
+  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open)return;
   if(e.code==="Space"&&document.activeElement?.tagName!=="BUTTON"){e.preventDefault();space=true;}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();history(e.shiftKey?"redo":"undo",e.shiftKey?"undo":"redo");}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();history("redo","undo");}

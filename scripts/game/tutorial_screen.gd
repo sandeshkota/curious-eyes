@@ -161,6 +161,7 @@ func _complete_level() -> void:
 	if _finished or is_level_completed:
 		return
 	_finished = true
+	SettingsManager.play_effect("complete")
 	is_level_completed = true
 	completion_state = CompletionState.LEVEL_COMPLETED
 	target_input_controller.input_enabled = false
