@@ -1,0 +1,401 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0,
+                   viewport-fit=cover">
+
+    <meta name="theme-color" content="#F5F1E8">
+
+    <meta name="description"
+          content="Curious Eyes — Look closer. Discover more.
+                   A delightful hidden-object adventure.">
+
+    <title>Curious Eyes</title>
+
+    $GODOT_HEAD_INCLUDE
+
+    <style>
+        :root {
+            --background: #F5F1E8;
+            --primary: #72965D;
+            --text: #51483C;
+            --secondary: #817568;
+            --track: #DED6C6;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: var(--background);
+            font-family: system-ui, -apple-system,
+                         BlinkMacSystemFont, sans-serif;
+        }
+
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: none;
+            outline: none;
+        }
+
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--background);
+            transition: opacity 0.35s ease;
+        }
+
+        #loading-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loading-content {
+            width: min(85%, 420px);
+            text-align: center;
+            padding: 16px;
+        }
+
+        .logo {
+            width: clamp(90px, 20vh, 160px);
+            height: auto;
+            margin-bottom: 8px;
+        }
+
+        .game-title {
+            margin: 0;
+            color: var(--text);
+            font-size: clamp(28px, 7vh, 48px);
+            font-weight: 750;
+            letter-spacing: -1px;
+        }
+
+        .tagline {
+            margin: 8px 0 26px;
+            color: var(--secondary);
+            font-size: clamp(13px, 3vh, 17px);
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            background: var(--track);
+            border-radius: 20px;
+            overflow: hidden;
+        }
+
+        #progress-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--primary);
+            border-radius: 20px;
+            transition: width 0.2s ease;
+        }
+
+        #progress-percentage {
+            margin-top: 10px;
+            color: var(--secondary);
+            font-size: 13px;
+            font-variant-numeric: tabular-nums;
+        }
+
+        #loading-message {
+            margin-top: 10px;
+            color: var(--secondary);
+            font-size: 14px;
+        }
+
+        #error-message {
+            display: none;
+            color: #A34D43;
+            font-size: 14px;
+            line-height: 1.5;
+            overflow-wrap: anywhere;
+            margin-top: 16px;
+        }
+
+        #retry-button {
+            display: none;
+            margin: 16px auto 0;
+            padding: 12px 28px;
+            border: none;
+            border-radius: 12px;
+            background: var(--primary);
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            * {
+                transition: none !important;
+            }
+        }
+
+        @media (max-height: 350px) {
+            .logo {
+                width: 75px;
+            }
+
+            .tagline {
+                margin-bottom: 16px;
+            }
+        }
+
+        #progress-fill.initialising {
+            animation: loading-pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes loading-pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.65;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            #progress-fill.initialising {
+                animation: none;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <canvas id="canvas" tabindex="0">
+        Your browser does not support HTML5 canvas.
+    </canvas>
+
+    <div id="loading-screen">
+        <div class="loading-content">
+
+            <svg class="logo"
+                 viewBox="0 0 220 100"
+                 xmlns="http://www.w3.org/2000/svg"
+                 aria-hidden="true">
+
+                <ellipse cx="72" cy="42"
+                         rx="37" ry="32"
+                         fill="#FFFFFF"
+                         stroke="#817568"
+                         stroke-width="3"/>
+
+                <ellipse cx="148" cy="42"
+                         rx="37" ry="32"
+                         fill="#FFFFFF"
+                         stroke="#817568"
+                         stroke-width="3"/>
+
+                <circle cx="80" cy="42"
+                        r="17" fill="#72965D"/>
+
+                <circle cx="156" cy="42"
+                        r="17" fill="#72965D"/>
+
+                <circle cx="82" cy="42"
+                        r="9" fill="#51483C"/>
+
+                <circle cx="158" cy="42"
+                        r="9" fill="#51483C"/>
+
+                <circle cx="86" cy="36"
+                        r="4" fill="#FFFFFF"/>
+
+                <circle cx="162" cy="36"
+                        r="4" fill="#FFFFFF"/>
+
+                <path d="M94 80 Q110 94 126 80"
+                      fill="none"
+                      stroke="#817568"
+                      stroke-width="3"
+                      stroke-linecap="round"/>
+            </svg>
+
+            <h1 class="game-title">Curious Eyes</h1>
+
+            <p class="tagline">
+                Look closer. Discover more.
+            </p>
+
+            <div class="progress-track"
+                 id="progress-track"
+                 role="progressbar"
+                 aria-label="Game loading"
+                 aria-valuemin="0"
+                 aria-valuemax="100">
+
+                <div id="progress-fill"></div>
+            </div>
+
+            <div id="progress-percentage">
+                0%
+            </div>
+
+            <div id="loading-message"
+                 role="status">
+                Getting your adventure ready...
+            </div>
+
+            <div id="error-message"
+                 role="alert"></div>
+
+            <button id="retry-button"
+                    onclick="window.location.reload()">
+                Try again
+            </button>
+
+        </div>
+    </div>
+
+    <script src="$GODOT_URL"></script>
+
+    <script>
+        const GODOT_CONFIG = $GODOT_CONFIG;
+
+        const loadingScreen =
+            document.getElementById("loading-screen");
+
+        const progressFill =
+            document.getElementById("progress-fill");
+
+        const progressTrack =
+            document.getElementById("progress-track");
+
+        const progressPercentage =
+            document.getElementById("progress-percentage");
+
+        const loadingMessage =
+            document.getElementById("loading-message");
+
+        const errorMessage =
+            document.getElementById("error-message");
+
+        const retryButton =
+            document.getElementById("retry-button");
+
+        function updateProgress(current, total) {
+            if (total <= 0) {
+                loadingMessage.textContent =
+                    "Preparing game files...";
+                return;
+            }
+
+            const downloadProgress = Math.min(
+                1,
+                Math.max(0, current / total)
+            );
+
+            const percentage = Math.round(
+                downloadProgress * 90
+            );
+
+            progressFill.style.width =
+                percentage + "%";
+
+            progressTrack.setAttribute(
+                "aria-valuenow",
+                percentage
+            );
+
+            if (downloadProgress < 1) {
+                progressPercentage.textContent =
+                    percentage + "%";
+
+                loadingMessage.textContent =
+                    "Getting your adventure ready...";
+            } else {
+                progressPercentage.textContent =
+                    "Almost ready";
+
+                loadingMessage.textContent =
+                    "Starting your adventure...";
+
+                progressFill.classList.add("initialising");
+            }
+        }
+
+        function showError(error) {
+            console.error(error);
+
+            loadingMessage.textContent =
+                "Unable to start the adventure.";
+
+            errorMessage.textContent =
+                "Please check your connection and try again.";
+
+            errorMessage.style.display = "block";
+            retryButton.style.display = "block";
+        }
+
+        async function startGame() {
+            try {
+                if (typeof Engine === "undefined") {
+                    throw new Error(
+                        "Godot engine script could not be loaded."
+                    );
+                }
+
+                const engine = new Engine(GODOT_CONFIG);
+
+                const missingFeatures =
+                    Engine.getMissingFeatures({
+                        threads: false
+                    });
+
+                if (missingFeatures.length > 0) {
+                    throw new Error(
+                        missingFeatures.join("\n")
+                    );
+                }
+
+                await engine.startGame({
+                    canvas: document.getElementById("canvas"),
+                    onProgress: updateProgress
+                });
+
+                progressFill.classList.remove("initialising");
+
+                progressFill.style.width = "100%";
+
+                progressPercentage.textContent = "100%";
+
+                progressTrack.setAttribute("aria-valuenow", "100");
+
+                loadingMessage.textContent = "Ready to explore!";
+
+                loadingScreen.classList.add("hidden");
+
+                setTimeout(() => {
+                    loadingScreen.remove();
+                }, 350);
+
+            } catch (error) {
+                showError(error);
+            }
+        }
+
+        startGame();
+    </script>
+
+</body>
+</html>
