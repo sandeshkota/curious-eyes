@@ -91,10 +91,14 @@ func _run() -> void:
 		_finish()
 		return
 	game = current_scene
-	_check(game.found_objects.is_empty() and game.target_input_controller.input_enabled, "New game starts with zero progress")
+	_check(game.found_objects.has("apple_01") and game.target_input_controller.input_enabled, "Reopening resumes prior progress")
 	game.back_button.pressed.emit()
+	game.restart_button.pressed.emit()
+	game.exit_leave_button.pressed.emit()
+	game.back_button.pressed.emit()
+	game.exit_leave_button.pressed.emit()
 	ready = await _wait_screen(nav.SCREEN_LEVELS)
-	_check(ready, "No-progress Back returns immediately to Level Selection")
+	_check(ready, "Restart then Save & exit returns to Level Selection")
 	if not ready:
 		_finish()
 		return
@@ -146,8 +150,9 @@ func _run() -> void:
 		return
 	game = current_scene
 	game.back_button.pressed.emit()
+	game.exit_leave_button.pressed.emit()
 	ready = await _wait_screen(nav.SCREEN_HOME)
-	_check(ready, "Back without history falls back to Home")
+	_check(ready, "Save & exit without history falls back to Home")
 	_finish()
 
 

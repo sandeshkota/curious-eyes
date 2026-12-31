@@ -1,6 +1,7 @@
 extends Node
 
 # A validated snapshot, with a previous-generation backup.
+const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 var save_path: String = "user://progress_v1.json"
 var last_error: String = ""
 var recovered_backup: bool = false
@@ -29,6 +30,7 @@ func _read(path: String) -> Variant:
 	# otherwise-valid level completion data.
 	data["earned_worlds"] = _valid_reward_ids(data.get("earned_worlds", []))
 	data["earned_badges"] = _valid_reward_ids(data.get("earned_badges", []))
+	data["unfinished"] = SESSION_CODEC.normalize(data.get("unfinished", {}))
 	return data
 
 
@@ -56,9 +58,9 @@ func load_progress() -> Dictionary:
 	if FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak"):
 		last_error = "Progress file invalid; starting with empty progress."
 		push_warning(last_error)
-	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": []}
+	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}}
 
-func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = []) -> bool:
+func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], sessions: Dictionary = {}) -> bool:
 	last_error = ""
 	var temp := save_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
@@ -68,7 +70,8 @@ func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = []) -> 
 		"schema_version": 1,
 		"completed": ids,
 		"earned_worlds": _valid_reward_ids(world_ids),
-		"earned_badges": _valid_reward_ids(badge_ids)
+		"earned_badges": _valid_reward_ids(badge_ids),
+		"unfinished": SESSION_CODEC.normalize(sessions)
 	}))
 	file.flush()
 	var error := file.get_error()
@@ -93,7 +96,7 @@ func _fail(message: String) -> bool:
 # generation must be empty too, so old progress cannot be recovered later.
 func reset_progress() -> bool:
 	last_error = ""
-	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": []})
+	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}})
 	var primary_stage := save_path + ".reset.tmp"
 	var backup_stage := save_path + ".reset.bak.tmp"
 	var backup_path := save_path + ".bak"

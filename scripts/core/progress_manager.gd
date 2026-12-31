@@ -2,13 +2,16 @@ extends Node
 
 signal progress_changed
 const CONFIG = preload("res://resources/game_config.tres")
+const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 var completed: Dictionary = {}
+var unfinished: Dictionary = {}
 # Rewards share the same atomic snapshot and backup as level progress.
 # Historical trophies and badges are retained even when content expands.
 var earned_worlds: Dictionary = {}
 var earned_badges: Dictionary = {}
 var dirty: bool = false
+var _test_session_disk_writes: bool = false
 
 func _ready() -> void:
 	LevelManager.registry_loaded.connect(_on_registry_loaded)
@@ -18,11 +21,13 @@ func _ready() -> void:
 
 func reload_progress() -> void:
 	completed.clear()
+	unfinished.clear()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
 	if bool(CONFIG.get("persistent_progress_enabled")):
 		var saved: Dictionary = SaveManager.load_progress()
+		unfinished = saved.get("unfinished", {}).duplicate(true)
 		for id in saved.get("completed", []):
 			completed[id] = true
 		for id in saved.get("earned_worlds", []):
@@ -90,6 +95,8 @@ func mark_completed_with_rewards(category_id: String, level_id: String) -> Dicti
 		return result
 
 	result["accepted"] = true
+	if unfinished.erase(level_id):
+		dirty = true
 	if not is_completed(level_id):
 		completed[level_id] = true
 		dirty = true
@@ -125,9 +132,13 @@ func _reconcile_rewards() -> Dictionary:
 
 
 func flush_progress() -> bool:
-	if not dirty or not bool(CONFIG.get("persistent_progress_enabled")) or OS.get_cmdline_args().has("--script"):
+	if not dirty or not bool(CONFIG.get("persistent_progress_enabled")):
 		return true
-	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys()):
+	# Opt in only from the isolated Step 72 test fixture; other suites retain
+	# their original in-memory behavior and cannot write the real player save.
+	if OS.get_cmdline_args().has("--script") and (not _test_session_disk_writes or not SaveManager.save_path.begins_with("user://test_step7172_")):
+		return true
+	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished):
 		dirty = false
 		return true
 	return false
@@ -224,7 +235,9 @@ func next_adventure() -> Dictionary:
 	return {}
 
 func select_continue() -> bool:
-	var next := next_adventure()
+	var next := latest_unfinished()
+	if next.is_empty():
+		next = next_adventure()
 	if next.is_empty():
 		return LevelManager.select_first_available_level()
 	return LevelManager.select_level(next["category_id"], next["level_id"])
@@ -241,9 +254,74 @@ func reset_progress() -> bool:
 	if not SaveManager.reset_progress():
 		return false
 	completed.clear()
+	unfinished.clear()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
 	LevelManager.select_first_available_level()
 	progress_changed.emit()
 	return true
+
+
+# Unfinished sessions are stored with the same atomic progress generation.
+# Script-based regression tests use the normal in-memory behavior, never
+# the player's real save. Practice/standalone levels are excluded by gameplay.
+func session_for(level: Dictionary) -> Dictionary:
+	if not bool(CONFIG.get("unfinished_sessions_enabled")):
+		return {}
+	return SESSION_CODEC.matching(unfinished, level)
+
+
+func record_session(level: Dictionary, snapshot: Dictionary) -> bool:
+	if not bool(CONFIG.get("unfinished_sessions_enabled")):
+		return true
+	var id := str(level.get("id", ""))
+	var checked: Dictionary = SESSION_CODEC.matching({id: snapshot}, level)
+	if checked.is_empty():
+		return false
+	unfinished[id] = checked
+	dirty = true
+	return flush_progress() if bool(CONFIG.get("automatic_progress_save")) else true
+
+
+func discard_session(id: String) -> bool:
+	if not unfinished.has(id):
+		return true
+	var previous: Dictionary = unfinished[id]
+	var was_dirty := dirty
+	unfinished.erase(id)
+	dirty = true
+	if not flush_progress():
+		unfinished[id] = previous
+		dirty = was_dirty
+		return false
+	return true
+
+
+# Find the most recent still playable session, without changing selection
+# or exposing disabled/binned levels. An unchanged restored/moved level
+# retains its session because the canonical content is independent of category.
+func latest_unfinished() -> Dictionary:
+	if not bool(CONFIG.get("unfinished_sessions_enabled")) or unfinished.is_empty():
+		return {}
+	var best := {}
+	var newest := -1.0
+	for category in LevelManager.get_categories(true):
+		var cid := str(category.get("id", ""))
+		for entry in LevelManager.get_levels(cid, true):
+			var id := str(entry.get("id", ""))
+			if not unfinished.has(id) or not is_unlocked(cid, id):
+				continue
+			# Parse only entries that have saved sessions, without noisy errors
+			# for missing/binned or modified level files.
+			var path := str(entry.get("path", ""))
+			if not FileAccess.file_exists(path):
+				continue
+			var level: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+			if not level is Dictionary or level.get("id") != id:
+				continue
+			var row := session_for(level)
+			if not row.is_empty() and float(row["updated"]) > newest:
+				newest = float(row["updated"])
+				best = {"category_id": cid, "level_id": id}
+	return best

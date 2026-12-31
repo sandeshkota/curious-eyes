@@ -12,6 +12,8 @@ const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
+const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
+const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const COMFORT_REMINDER = preload("res://scripts/ui/comfort_reminder.gd")
 
 enum CompletionState {
@@ -58,10 +60,24 @@ var break_reminder: PanelContainer
 var _app_focused: bool = true
 var _app_paused: bool = false
 var _exit_pending: bool = false
+var difficulty: Dictionary = {}
+var elapsed_seconds: float = 0.0
+var restart_button: Button
+var _restart_confirming := false
+var _session_enabled := false
+var _session_fingerprint := ""
+var _checkpoint_age := 0.0
+var _view_dirty := false
+var _view_idle := 0.0
+var _restoring_session := false
+var _base_touch_target := 48.0
+var _base_touch_padding := 24.0
 var _exit_input_was_enabled: bool = false
 	
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
+	_base_touch_target = target_input_controller.minimum_touch_target
+	_base_touch_padding = target_input_controller.maximum_touch_padding
 	_configure_exit_controls()
 	scene_zoom.configure(play_area, scene_content)
 	_configure_zoom_controls()
@@ -113,7 +129,8 @@ func _ready() -> void:
 
 func load_level(
 	file_path: String,
-	expected_level_id: String = ""
+	expected_level_id: String = "",
+	resume_saved: bool = false
 ) -> bool:
 
 	# Load and validate before modifying
@@ -128,7 +145,11 @@ func load_level(
 		push_error("Unable to load requested level: " + file_path)
 		return false
 
-	return _apply_validated_level(new_level)
+	if not _apply_validated_level(new_level):
+		return false
+	if resume_saved:
+		_restore_saved_session()
+	return true
 
 
 # Shared setup for regular levels and the isolated, validated practice session.
@@ -140,6 +161,9 @@ func _apply_validated_level(new_level: Dictionary) -> bool:
 	# Assign validated level data.
 
 	current_level = new_level
+	difficulty = DIFFICULTY.resolve(current_level, int(hint_controller.config.hints_per_level), _base_touch_target, _base_touch_padding)
+	target_input_controller.minimum_touch_target = float(difficulty["touch_target"])
+	target_input_controller.maximum_touch_padding = float(difficulty["touch_padding"])
 
 	# Configure scene dimensions.
 
@@ -184,6 +208,9 @@ func _apply_validated_level(new_level: Dictionary) -> bool:
 	target_input_controller.input_enabled = true
 	_refresh_zoom_controls()
 	hint_controller.reset_session(current_level)
+	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
+	_session_fingerprint = SESSION_CODEC.fingerprint(current_level) if _session_enabled else ""
+	back_button.text = "Pause" if _session_enabled else "Back"
 	if is_instance_valid(SettingsManager.audio_manager):
 		SettingsManager.audio_manager.level_started()
 
@@ -284,6 +311,9 @@ func _on_zoom_view_changed() -> void:
 	# The visible artwork changed, so an old tap marker must not linger.
 	tap_feedback_controller.clear_feedback()
 	_refresh_zoom_controls()
+	if _session_enabled and not _restoring_session and not current_level.is_empty() and target_input_controller.input_enabled:
+		_view_dirty = true
+		_view_idle = 0.0
 
 
 func _refresh_zoom_controls() -> void:
@@ -301,7 +331,7 @@ func _on_object_found(object_id: String) -> void:
 	if _exit_pending or exit_confirmation.visible or is_level_completed:
 		return
 
-	if found_objects.has(object_id):
+	if found_objects.has(object_id) or not target_objects.has(object_id):
 		return
 
 	found_objects[object_id] = true
@@ -323,6 +353,8 @@ func _on_object_found(object_id: String) -> void:
 
 	if total_targets > 0 and found_objects.size() == total_targets:
 		_complete_level()
+	else:
+		_checkpoint_session()
 
 
 func _load_background() -> void:
@@ -384,6 +416,7 @@ func _complete_level() -> void:
 		return
 
 	is_level_completed = true
+	back_button.text = "Back"
 	hint_controller.clear_hint()
 	_refresh_hint_button()
 
@@ -454,9 +487,11 @@ func _on_replay_requested() -> void:
 
 	print("Replay requested")
 
-	_load_selected_level()
+	if not ProgressManager.discard_session(str(current_level.get("id", ""))):
+		return
+	_load_selected_level(false)
 
-func _load_selected_level() -> bool:
+func _load_selected_level(resume_saved: bool = true) -> bool:
 
 	if not LevelManager.is_registry_loaded():
 
@@ -486,7 +521,7 @@ func _load_selected_level() -> bool:
 		_show_loading_error()
 		return false
 
-	if not load_level(level_path, level_id):
+	if not load_level(level_path, level_id, resume_saved):
 
 		_show_loading_error()
 		return false
@@ -515,6 +550,7 @@ func _clear_background() -> void:
 
 func _unload_level() -> void:
 
+	_session_enabled = false
 	# Reset gameplay state and invalidate callbacks.
 
 	_reset_gameplay_state()
@@ -551,6 +587,12 @@ func _reset_gameplay_state() -> void:
 	target_input_controller.input_enabled = false
 	_refresh_zoom_controls()
 
+	elapsed_seconds = 0.0
+	_checkpoint_age = 0.0
+	_view_dirty = false
+	_view_idle = 0.0
+	_session_fingerprint = ""
+	difficulty.clear()
 	# Reset progress and scene view.
 
 	scene_zoom.reset_zoom()
@@ -590,6 +632,7 @@ func _show_loading_error() -> void:
 
 	completion_overlay.reset_overlay()
 
+	back_button.text = "Back"
 	error_overlay.show_error()
 
 
@@ -610,6 +653,7 @@ func switch_level(
 	var previous_level_id: String = \
 		LevelManager.get_current_level_id()
 
+	_checkpoint_session()
 	if not LevelManager.select_level(
 		category_id,
 		level_id
@@ -625,7 +669,7 @@ func switch_level(
 	var level_path: String = \
 		LevelManager.get_current_level_path()
 
-	if not load_level(level_path, level_id):
+	if not load_level(level_path, level_id, true):
 
 		# Restore the previous selection.
 
@@ -748,12 +792,23 @@ func _configure_exit_controls() -> void:
 	back_button.pressed.connect(_on_back_pressed)
 	exit_stay_button.pressed.connect(_on_exit_stay_pressed)
 	exit_leave_button.pressed.connect(_on_exit_leave_pressed)
+	restart_button = Button.new()
+	restart_button.name = "RestartButton"
+	restart_button.text = "Restart level"
+	restart_button.custom_minimum_size.y = 96
+	restart_button.add_theme_font_size_override("font_size", 32)
+	UI_STYLE.apply_secondary_button(restart_button)
+	exit_title.get_parent().add_child(restart_button)
+	restart_button.pressed.connect(_request_restart)
 	_reset_exit_controls()
 
 
 func _reset_exit_controls() -> void:
 	_exit_pending = false
+	_restart_confirming = false
 	_exit_input_was_enabled = false
+	if is_instance_valid(restart_button):
+		restart_button.hide()
 	back_button.disabled = false
 	exit_stay_button.disabled = false
 	exit_leave_button.disabled = false
@@ -771,14 +826,10 @@ func _on_back_pressed() -> void:
 	hint_controller.clear_hint()
 	_refresh_hint_button()
 
-	# Warn only when leaving an unfinished, partially played level.
-	if not is_level_completed and (not found_objects.is_empty() or hint_controller.hints_used > 0) and not error_overlay.visible:
-		exit_title.text = "Leave this adventure?"
-		exit_message.text = "You will start this level again."
-		exit_stay_button.text = "Keep Playing"
-		exit_leave_button.text = "Leave"
-		exit_confirmation.show()
-		exit_stay_button.grab_focus()
+	# The existing top-left button doubles as Pause during an active level.
+	if not is_level_completed and not error_overlay.visible and not current_level.is_empty() and (_session_enabled or not found_objects.is_empty() or hint_controller.hints_used > 0):
+		_checkpoint_session()
+		_show_pause_menu()
 		return
 
 	_leave_game()
@@ -788,7 +839,11 @@ func _on_exit_stay_pressed() -> void:
 	if _exit_pending or not exit_confirmation.visible:
 		return
 
+	if _restart_confirming:
+		_show_pause_menu()
+		return
 	exit_confirmation.hide()
+	restart_button.hide()
 	back_button.disabled = false
 	target_input_controller.input_enabled = (
 		_exit_input_was_enabled
@@ -803,9 +858,16 @@ func _on_exit_stay_pressed() -> void:
 
 
 func _on_exit_leave_pressed() -> void:
-	if not exit_confirmation.visible:
+	if _exit_pending or NavigationManager.is_navigating() or not exit_confirmation.visible:
 		return
 
+	if _restart_confirming:
+		_confirm_restart()
+		return
+	if _session_enabled and not _checkpoint_session(true):
+		exit_title.text = "Couldn't save"
+		exit_message.text = "Your progress is still here. Try again or resume."
+		return
 	_leave_game()
 
 
@@ -819,6 +881,7 @@ func _leave_game() -> void:
 	back_button.disabled = true
 	exit_stay_button.disabled = true
 	exit_leave_button.disabled = true
+	restart_button.disabled = true
 	target_input_controller.input_enabled = false
 	_refresh_zoom_controls()
 
@@ -837,6 +900,7 @@ func _leave_game() -> void:
 	back_button.disabled = false
 	exit_stay_button.disabled = false
 	exit_leave_button.disabled = false
+	restart_button.disabled = false
 	exit_title.text = "Couldn't go back"
 	exit_message.text = "Please try again."
 	exit_stay_button.text = "Stay"
@@ -878,7 +942,7 @@ func _apply_player_preferences() -> void:
 	if is_instance_valid(break_reminder):
 		var enabled: bool = SettingsManager.enabled("break_reminders")
 		break_reminder.configure(enabled, clampi(int(COMFORT_CONFIG.get("break_reminder_minutes")), 1, 60) * 60.0)
-		set_process(enabled)
+		set_process(true)
 
 
 func _build_break_reminder() -> void:
@@ -898,16 +962,28 @@ func _process(delta: float) -> void:
 		and not error_overlay.visible and not NavigationManager.is_navigating()
 	)
 	break_reminder.advance(delta, active, target_input_controller.is_gesture_active())
+	if active and _session_enabled:
+		elapsed_seconds += maxf(delta, 0.0)
+		_checkpoint_age += maxf(delta, 0.0)
+		if _view_dirty:
+			_view_idle += maxf(delta, 0.0)
+		if (_view_dirty and _view_idle >= 0.5 and not target_input_controller.is_gesture_active()) or _checkpoint_age >= float(COMFORT_CONFIG.session_checkpoint_seconds):
+			_checkpoint_session()
 
 
 func _notification(what: int) -> void:
 	match what:
-		NOTIFICATION_APPLICATION_FOCUS_OUT:
-			_app_focused = false
-		NOTIFICATION_APPLICATION_FOCUS_IN:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			if _app_focused:
+				_app_focused = false
+				_checkpoint_session()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			_app_focused = true
 		NOTIFICATION_APPLICATION_PAUSED:
 			_app_paused = true
+			_checkpoint_session()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_checkpoint_session()
 		NOTIFICATION_APPLICATION_RESUMED:
 			_app_paused = false
 
@@ -974,8 +1050,110 @@ func _on_hint_pressed() -> void:
 			var bounds: Rect2 = hint_controller.get_highlight_bounds()
 			if not Rect2(Vector2.ZERO, play_area.size).encloses(bounds):
 				scene_zoom.pan(center, scene_zoom.center_in_viewport())
+	if requested:
+		_checkpoint_session()
 	_refresh_hint_button()
 
 
 func _on_hint_navigation_changed(_previous: String, _current: String) -> void:
 	_refresh_hint_button.call_deferred()
+
+	
+func _supports_sessions() -> bool:
+	return bool(COMFORT_CONFIG.unfinished_sessions_enabled)
+
+
+func _checkpoint_session(force: bool = false) -> bool:
+	if not _session_enabled or _restoring_session or current_level.is_empty() or is_level_completed or error_overlay.visible:
+		return true
+	# Avoid creating an unfinished session for a level merely opened and
+	# immediately abandoned. Explicit Save & exit can save even a fresh level.
+	if not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
+		_checkpoint_age = 0.0
+		_view_dirty = false
+		return true
+	var view: Dictionary = scene_zoom.snapshot_view()
+	var row := {"fingerprint": _session_fingerprint, "found": found_objects.keys(),
+		"hinted": hint_controller.hinted_ids(), "hints_used": hint_controller.hints_used,
+		"elapsed": elapsed_seconds, "zoom": view["zoom"], "center": view["center"],
+		"updated": Time.get_unix_time_from_system()}
+	var ok: bool = ProgressManager.record_session(current_level, row)
+	if force and ok:
+		ok = ProgressManager.flush_progress()
+	_checkpoint_age = 0.0
+	_view_idle = 0.0
+	_view_dirty = false
+	return ok
+
+
+func _restore_saved_session() -> void:
+	if not _session_enabled:
+		return
+	var row: Dictionary = ProgressManager.session_for(current_level)
+	if row.is_empty():
+		return
+	_restoring_session = true
+	for id in row["found"]:
+		target_objects[id].restore_found()
+		found_objects[id] = true
+		target_tray.mark_found(id)
+	top_bar.update_progress(found_objects.size())
+	hint_controller.restore_budget(int(row["hints_used"]), row["hinted"])
+	elapsed_seconds = float(row["elapsed"])
+	scene_zoom.restore_view(float(row["zoom"]), row["center"])
+	_restoring_session = false
+	_view_dirty = false
+	_checkpoint_age = 0.0
+	_refresh_hint_button()
+	_refresh_zoom_controls()
+
+
+func _show_pause_menu() -> void:
+	_restart_confirming = false
+	exit_title.text = "Game paused"
+	var summary := "%d/%d objects found · %d hints left" % [found_objects.size(), total_targets, hint_controller.remaining_hints()]
+	var save_notice := "Your discoveries and remaining hints will be saved." if bool(COMFORT_CONFIG.persistent_progress_enabled) else "Your progress is kept until you close the game."
+	exit_message.text = summary + "\n" + save_notice if _session_enabled else "You will start this level again."
+	back_button.disabled = true
+	exit_stay_button.text = "Resume"
+	exit_leave_button.text = "Save & exit" if _session_enabled else "Leave"
+	restart_button.visible = _session_enabled
+	restart_button.disabled = false
+	exit_confirmation.show()
+	exit_stay_button.grab_focus()
+
+
+func _request_restart() -> void:
+	if not exit_confirmation.visible or _exit_pending or not _session_enabled:
+		return
+	_restart_confirming = true
+	exit_title.text = "Restart this level?"
+	exit_message.text = "Your unfinished discoveries and used hints will be reset."
+	exit_stay_button.text = "Cancel"
+	exit_leave_button.text = "Restart"
+	restart_button.hide()
+	exit_stay_button.grab_focus()
+
+
+func _confirm_restart() -> void:
+	# Validate first. Do not discard recoverable progress if loading fails.
+	var path: String = LevelManager.get_current_level_path()
+	var id := str(current_level.get("id", ""))
+	var data := LEVEL_LOADER.load_level(path, id)
+	if data.is_empty():
+		exit_message.text = "Couldn't reload this level. Cancel to return."
+		return
+	if not ProgressManager.discard_session(id):
+		exit_message.text = "Couldn't clear the saved session. Cancel or try again."
+		return
+	_apply_validated_level(data)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not _supports_sessions() or not event.is_action_pressed("ui_cancel") or event.is_echo():
+		return
+	if exit_confirmation.visible:
+		_on_exit_stay_pressed()
+	else:
+		_on_back_pressed()
+	get_viewport().set_input_as_handled()

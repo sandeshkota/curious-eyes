@@ -6,6 +6,7 @@ signal state_changed
 
 const DEFAULT_CONFIG = preload("res://resources/game_config.tres")
 const MAX_HINTS: int = 20
+const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 @export var config: Resource = DEFAULT_CONFIG
 
 var reduced_motion: bool = false
@@ -29,14 +30,7 @@ func reset_session(level: Dictionary = {}) -> void:
 	_hinted_ids.clear()
 	hint_limit = 0
 	if not level.is_empty() and config != null:
-		hint_limit = clampi(int(config.hints_per_level), 0, MAX_HINTS)
-		# Optional override; the loader validates the field, but this also
-		# protects direct callers using malformed or incomplete dictionaries.
-		var override: Variant = level.get("hint_limit", null)
-		if override is int or override is float:
-			var n := float(override)
-			if is_finite(n) and n == floor(n) and n >= 0 and n <= MAX_HINTS:
-				hint_limit = int(n)
+		hint_limit = int(DIFFICULTY.resolve(level, int(config.hints_per_level))["hints"])
 	state_changed.emit()
 
 
@@ -210,3 +204,16 @@ func _draw() -> void:
 		draw_polyline(points, light, maxf(width, 3.0), true)
 	else:
 		draw_polyline(points, color, width, true)
+
+
+func hinted_ids() -> Array:
+	return _hinted_ids.keys()
+
+
+func restore_budget(used: int, hinted: Array) -> void:
+	_clear_active()
+	hints_used = clampi(used, 0, hint_limit)
+	_hinted_ids.clear()
+	for id in hinted:
+		_hinted_ids[id] = true
+	state_changed.emit()

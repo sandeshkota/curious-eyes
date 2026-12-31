@@ -58,7 +58,7 @@ function nextId(){
 }
 function newLevel(){
   const id=nextId(), c=state.boot.config;
-  const data={schema_version:1,id,level_number:Number(id.split("_").at(-1)),name:"New level",difficulty:c.difficulties[0]||"beginner",scene_size:G.clone(c.default_scene_size),background:null,targets:[]};
+  const data={schema_version:1,id,level_number:Number(id.split("_").at(-1)),name:"New level",difficulty:c.default_difficulty||"explorer",scene_size:G.clone(c.default_scene_size),background:null,targets:[]};
   if(c.default_hint_limit!==null&&c.default_hint_limit!==undefined)data.hint_limit=c.default_hint_limit;
   reset(data);status("Choose a background and add targets.");
 }
@@ -161,7 +161,10 @@ function renderMetadata(){
   field(grid,"Level ID",data.id,v=>set("id",v.trim()),{wide:true,disabled:!!state.path});
   field(grid,"Name",data.name,v=>set("name",v),{wide:true});
   field(grid,"Level number",data.level_number,v=>set("level_number",v),{type:"number",min:1,step:"1"});
-  field(grid,"Difficulty",data.difficulty,v=>set("difficulty",v),{options:[...new Set([...state.boot.config.difficulties,data.difficulty])]});
+  const profiles=state.boot.difficulty_profiles||{}, canonical=Object.keys(profiles).length?Object.keys(profiles):["relaxed","explorer","expert"];
+  field(grid,"Difficulty",data.difficulty,v=>set("difficulty",v),{options:[...new Set([...canonical,...state.boot.config.difficulties,data.difficulty])].map(v=>({value:v,label:profiles[v]?.label||({relaxed:"Relaxed",explorer:"Explorer",expert:"Expert"})[v]||v+" (classic)"}))});
+  const profile=profiles[String(data.difficulty).toLowerCase()];
+  details.append(node("p","help",profile?"Recommended: "+profile.recommended_min+"–"+profile.recommended_max+" objects · Default hints: "+profile.hints+" · Adaptive target: "+profile.touch_target+" px":"Classic labels keep original gameplay defaults. If profile values are unavailable, import the Godot project and refresh."));
   const current=registeredCategory();
   if(current){
     const entry=current.levels.find(l=>l.path===state.path);
@@ -182,13 +185,18 @@ function renderMetadata(){
   scene.append(node("p","help",data.background?"Background: "+textName(data.background):"No background selected."));
   if(data.background){const b=button("Remove background",()=>modify(()=>data.background=null));b.disabled=state.mode==="preview"||state.busy;scene.append(b);}
   const hints=group(root,"inspector:hints","Hints",false);
-  field(hints,"Hint limit (blank = game default)",data.hint_limit,v=>modify(()=>{if(v===null)delete data.hint_limit;else data.hint_limit=v;}),{wide:true,type:"number",min:0,max:20,step:"1",optional:true});
+  field(hints,"Hint limit (blank = profile default)",data.hint_limit,v=>modify(()=>{if(v===null)delete data.hint_limit;else data.hint_limit=v;}),{wide:true,type:"number",min:0,max:20,step:"1",optional:true});
+  const touch=group(root,"inspector:touch","Adaptive touch overrides",false);
+  for(const [key,label,min,max] of [["touch_target","Minimum target size (screen px)",24,96],["touch_padding","Maximum padding (screen px)",0,48]]){
+    field(touch,label,data[key],v=>modify(()=>{if(v===null)delete data[key];else data[key]=v;}),{wide:true,type:"number",min,max,step:"any",optional:true});
+  }
+  touch.append(node("p","help","Leave blank to inherit the selected profile. The player's adaptive touch switch still takes priority. Preview uses exact hitboxes."));
 }
 function renderTargets(){
   const root=$("objects");root.replaceChildren();
   if(!state.data)return;
   const targets=state.data.targets;
-  $("count").textContent=state.mode==="preview"?state.found.size+"/"+targets.length+" found":targets.length+" / "+state.boot.config.expected_target_count;
+  $("count").textContent=state.mode==="preview"?state.found.size+"/"+targets.length+" found":targets.length+" / "+(state.boot.difficulty_profiles?.[String(state.data.difficulty).toLowerCase()]?.recommended_min!=null?state.boot.difficulty_profiles[String(state.data.difficulty).toLowerCase()].recommended_min+"–"+state.boot.difficulty_profiles[String(state.data.difficulty).toLowerCase()].recommended_max:state.boot.config.expected_target_count);
   if(!targets.length)root.append(node("p","help","  No targets yet"));
   for(const t of targets){
     const b=button("",()=>{state.selected=t.id;state.point=-1;state.polygon=null;renderAll();},"target-row"+(state.selected===t.id?" active":""));

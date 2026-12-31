@@ -63,7 +63,7 @@ func _ready() -> void:
 
 func _configure_buttons() -> void:
 
-	play_button.text = "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"
+	play_button.text = _play_label()
 
 	play_button.disabled = false
 
@@ -109,7 +109,7 @@ func _on_play_pressed() -> void:
 
 	print("Play requested")
 
-	var needs_tutorial: bool = bool(CONFIG.get("tutorial_enabled")) and ProgressManager.completed.is_empty() and not SettingsManager.has_seen_tutorial(clampi(int(CONFIG.get("tutorial_revision")), 1, 1000))
+	var needs_tutorial: bool = bool(CONFIG.get("tutorial_enabled")) and ProgressManager.latest_unfinished().is_empty() and ProgressManager.completed.is_empty() and not SettingsManager.has_seen_tutorial(clampi(int(CONFIG.get("tutorial_revision")), 1, 1000))
 	var accepted: bool
 	if needs_tutorial:
 		accepted = NavigationManager.navigate_to_tutorial(true)
@@ -153,7 +153,7 @@ func _show_start_error(message: String) -> void:
 
 	play_button.disabled = false
 
-	play_button.text = "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"
+	play_button.text = _play_label()
 
 	status_label.text = message
 
@@ -275,3 +275,9 @@ func _on_about_pressed() -> void:
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_ABOUT):
 		status_label.text = "Couldn't open About. Try again!"
 		status_label.show()
+
+
+func _play_label() -> String:
+	if not ProgressManager.latest_unfinished().is_empty():
+		return "Continue Game"
+	return "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"

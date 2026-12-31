@@ -1,9 +1,14 @@
 extends SceneTree
 
+const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const Validator = preload("res://scripts/core/level_validator.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() == 1 and args[0] == "profiles":
+		print("CE_EDITOR_PROFILES " + JSON.stringify(DIFFICULTY.profiles))
+		quit()
+		return
 	var errors := PackedStringArray()
 	if args.size() != 2:
 		errors.append("Expected validation mode and JSON file")

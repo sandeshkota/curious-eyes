@@ -144,8 +144,9 @@ func _run() -> void:
 	check(nav.get_current_screen_id() == "game" and current_scene.current_level.get("id") == selected, "Completion opens selected adventure")
 	check(nav.get_history() == ["home"], "Tutorial is replaced, not added to history")
 	current_scene.back_button.pressed.emit()
+	current_scene.exit_leave_button.pressed.emit()
 	await settle()
-	check(nav.get_current_screen_id() == "home", "Game Back returns Home")
+	check(nav.get_current_screen_id() == "home", "Game Save & exit returns Home")
 	current_scene.play_button.pressed.emit()
 	await settle()
 	check(nav.get_current_screen_id() == "game", "Subsequent Play bypasses practice")
@@ -189,7 +190,8 @@ func _run() -> void:
 	ProjectSettings.set_setting("application/config/version", original_version)
 	check(APP_INFO.version_text().begins_with("Version ") or APP_INFO.version_text() == "Development build", "Version fallback resolves")
 
-	# Back is not Skip: new users can abandon without saving acknowledgement.
+	# Back is not Skip: a genuinely fresh user has no unfinished game.
+	progress.unfinished.clear()
 	clean(settings_file)
 	settings.reload_settings()
 	current_scene.play_button.pressed.emit()

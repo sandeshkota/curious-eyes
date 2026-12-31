@@ -154,7 +154,7 @@ func _run() -> void:
 	game._on_hint_pressed()
 	_check(hint.hints_used == 1, "Error overlay blocks direct request")
 	game._on_retry_requested()
-	_check(hint.remaining_hints() == 3 and not game.hint_button.disabled, "Retry restores new session")
+	_check(hint.remaining_hints() == 2 and not game.hint_button.disabled, "Retry restores saved hint budget")
 	game.hint_button.pressed.emit()
 	game._unload_level()
 	_check(not hint.is_hint_active() and hint.remaining_hints() == 0 and not game.hint_button.is_visible_in_tree(), "Unload clears all hint state and hides button")

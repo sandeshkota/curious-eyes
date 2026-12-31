@@ -321,3 +321,13 @@ func get_hitbox_screen_bounds() -> Rect2:
 		bounds = bounds.expand(point)
 
 	return bounds
+
+
+# Restore without emitting discovery, animation, scoring or sound.
+func restore_found() -> void:
+	is_found = true
+	input_pickable = false
+	if _found_tween != null and _found_tween.is_valid():
+		_found_tween.kill()
+	_found_tween = null
+	hide()

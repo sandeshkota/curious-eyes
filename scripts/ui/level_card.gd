@@ -18,6 +18,21 @@ var thumbnail_path: String = ""
 var available: bool = true
 var locked: bool = false
 var completed: bool = false
+var difficulty_label: Label
+var difficulty_name: String = ""
+var unfinished_count: int = -1
+var unfinished_total: int = 0
+
+func set_difficulty(title: String) -> void:
+	difficulty_name = title
+	if is_node_ready():
+		_refresh_display()
+
+func set_unfinished(count: int, total: int) -> void:
+	unfinished_count = count
+	unfinished_total = total
+	if is_node_ready():
+		_refresh_display()
 
 func set_progress(p_locked: bool, p_completed: bool) -> void:
 	locked = p_locked
@@ -30,6 +45,14 @@ func _ready() -> void:
 	UI_STYLE.apply_primary_button(play_button)
 	level_number_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
 	level_name_label.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
+	difficulty_label = Label.new()
+	difficulty_label.name = "Difficulty"
+	difficulty_label.add_theme_font_size_override("font_size", 27)
+	difficulty_label.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	difficulty_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	difficulty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	level_number_label.get_parent().add_child(difficulty_label)
+	level_number_label.get_parent().move_child(difficulty_label, level_number_label.get_index() + 1)
 	play_button.pressed.connect(_on_play_pressed)
 	_refresh_display()
 
@@ -64,6 +87,12 @@ func _refresh_display() -> void:
 		level_number_label.text += " - Completed"
 		if REWARD_CATALOG.enabled():
 			level_number_label.text += " · %d stars" % REWARD_CATALOG.STARS_PER_LEVEL
+	if available and not locked and unfinished_count >= 0:
+		play_button.text = "Resume"
+		difficulty_label.text = "%s · %d/%d found" % [difficulty_name, unfinished_count, unfinished_total]
+	else:
+		difficulty_label.text = difficulty_name
+	difficulty_label.visible = available and not difficulty_label.text.is_empty()
 	play_button.disabled = not available or locked or level_id.is_empty()
 	_configure_thumbnail()
 

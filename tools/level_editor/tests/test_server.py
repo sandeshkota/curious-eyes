@@ -362,6 +362,21 @@ class RealGodotTests(unittest.TestCase):
         data["targets"][0]["hitbox"]["radius"] = -1
         self.assertTrue(project.godot_validate("level", data))
 
+    @unittest.skipUnless(shutil.which("godot") or shutil.which("godot4") or Path("/Applications/Godot.app/Contents/MacOS/Godot").is_file(), "Godot not installed")
+    def test_real_difficulty_profiles_and_overrides(self):
+        project = Project(ROOT)
+        profiles = project.bootstrap()["difficulty_profiles"]
+        self.assertEqual(set(profiles), {"relaxed", "explorer", "expert"})
+        self.assertEqual(profiles["relaxed"]["hints"], 5)
+        self.assertEqual(profiles["expert"]["touch_padding"], 16)
+        data = project.read("res://levels/level_001.json")["data"]
+        data.update(difficulty="expert", hint_limit=4, touch_target=80, touch_padding=16.5)
+        result = project.verify_level(data)
+        self.assertTrue(result["ok"])
+        self.assertTrue(any("20–30" in message for message in result["warnings"]))
+        data["touch_target"] = 99
+        self.assertTrue(any("touch_target" in error for error in project.godot_validate("level", data)))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

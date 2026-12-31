@@ -311,7 +311,7 @@ func _set_options_disabled(disabled: bool) -> void:
 func _request_progress_reset() -> void:
 	if _reset_in_progress or reset_confirmation.visible or NavigationManager.is_navigating():
 		return
-	reset_message.text = "All completed levels, stars, trophies and achievements will be cleared. Your settings will stay the same. This cannot be undone."
+	reset_message.text = "All completed and unfinished levels, stars, trophies and achievements will be cleared. Your settings will stay the same. This cannot be undone."
 	_set_options_disabled(true)
 	reset_confirmation.show()
 	reset_cancel_button.grab_focus()

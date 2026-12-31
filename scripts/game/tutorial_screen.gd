@@ -71,7 +71,7 @@ func _build_guide() -> void:
 
 
 # This scene never calls LevelManager.select_level or loads a normal level.
-func _load_selected_level() -> bool:
+func _load_selected_level(_resume_saved: bool = true) -> bool:
 	_finished = false
 	_unavailable = false
 	_leaving = false
@@ -227,7 +227,7 @@ func _leave_practice(start_game: bool) -> void:
 
 
 # Defend against accidentally requesting a normal level within practice.
-func load_level(_file_path: String, _expected_level_id: String = "") -> bool:
+func load_level(_file_path: String, _expected_level_id: String = "", _resume_saved: bool = false) -> bool:
 	return false
 
 
@@ -237,3 +237,7 @@ func switch_level(_category_id: String, _level_id: String) -> bool:
 
 func _on_next_level_requested() -> void:
 	pass
+
+
+func _supports_sessions() -> bool:
+	return false

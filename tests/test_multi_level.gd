@@ -591,6 +591,10 @@ func _test_scene_dimensions() -> void:
 func _test_repeated_switching() -> void:
 
 	print("\n--- Repeated cross-level switching ---")
+	# This stress test specifically exercises empty, freshly loaded sessions.
+	# Resume and cross-level session preservation are covered by Step 72 tests.
+	game._on_replay_requested()
+	root.get_node("ProgressManager").unfinished.clear()
 
 	var level_configs: Array = [
 		["everyday_world", "level_001", 4],

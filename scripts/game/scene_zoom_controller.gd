@@ -107,3 +107,23 @@ func _apply(position: Vector2) -> void:
 			position[axis] = clampf(position[axis], play_area.size[axis] - extent[axis], 0.0)
 	content.position = position
 	view_changed.emit()
+
+
+# Store scene-relative center, not pixels tied to one viewport size.
+func snapshot_view() -> Dictionary:
+	var focus := Vector2(0.5, 0.5)
+	if _fitted and _valid():
+		focus = (play_area.size / 2.0 - content.position) / maxf(content.scale.x, 0.00001) / scene_size
+		focus = focus.clamp(Vector2.ZERO, Vector2.ONE)
+	return {"zoom": zoom_factor, "center": [focus.x, focus.y]}
+
+
+func restore_view(factor: float, center: Array) -> void:
+	if not _valid():
+		return
+	if not enabled():
+		reset_zoom()
+		return
+	zoom_factor = clampf(factor, 1.0, maximum_zoom())
+	var focus := Vector2(float(center[0]), float(center[1])) * scene_size
+	_apply(play_area.size / 2.0 - focus * fit_scale * zoom_factor)

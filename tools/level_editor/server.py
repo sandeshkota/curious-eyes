@@ -97,6 +97,7 @@ class Project:
         self.retired = contained(self.root, "tools/level_editor/retired_level_ids.json")
         self.config = config if config is not None else parse((EDITOR / "editor_config.json").read_bytes())
         self.validator = validator or self.godot_validate
+        self._profile_cache = None
         self.lock = threading.RLock()
         self.asset_dirs = {}
         for kind in ("background", "object"):
@@ -180,13 +181,17 @@ class Project:
         raw = self.registry.read_bytes()
         return {"data": parse(raw), "version": digest(raw)}
 
-    def godot_validate(self, kind, data):
+    def godot_executable(self):
         exe = self.config.get("godot_executable") or os.environ.get("GODOT_BIN") or shutil.which("godot") or shutil.which("godot4")
         mac = "/Applications/Godot.app/Contents/MacOS/Godot"
         if not exe and Path(mac).is_file():
             exe = mac
         if not exe:
             raise Problem("Godot not found. Set godot_executable in editor_config.json or GODOT_BIN.", 503)
+        return exe
+
+    def godot_validate(self, kind, data):
+        exe = self.godot_executable()
         try:
             with tempfile.TemporaryDirectory(prefix="curious-eyes-editor-") as d:
                 candidate = Path(d) / "candidate.json"
@@ -218,9 +223,18 @@ class Project:
         errors = self.validator("level", data)
         if errors:
             raise Problem("Level validation failed", 422, errors)
-        return {"ok": True, "warnings": (["No background selected."] if not data.get("background") else []) +
-                ([f"Expected {self.config['expected_target_count']} targets; currently {len(data['targets'])}."]
-                 if len(data["targets"]) != self.config["expected_target_count"] else [])}
+        count = len(data["targets"])
+        profile = self.difficulty_profiles().get(str(data.get("difficulty", "")).strip().lower(), {})
+        if not isinstance(profile, dict):
+            profile = {}
+        low, high = profile.get("recommended_min"), profile.get("recommended_max")
+        warning = None
+        if isinstance(low, (int, float)) and isinstance(high, (int, float)) and 0 <= low <= high:
+            if not low <= count <= high:
+                warning = f"Recommended {int(low)}–{int(high)} targets for this profile; currently {count}."
+        elif count != self.config["expected_target_count"]:
+            warning = f"Expected {self.config['expected_target_count']} targets; currently {count}."
+        return {"ok": True, "warnings": (["No background selected."] if not data.get("background") else []) + ([warning] if warning else [])}
 
     def save(self, request):
         with self.lock:
@@ -407,10 +421,37 @@ class Project:
             raise Problem("Invalid retired level IDs", 409)
         return value
 
+    def difficulty_profiles(self):
+        # Use the same Godot resource as gameplay rather than duplicating
+        # the values in JavaScript. Cache while resource/script are unchanged.
+        sources = [self.root / "resources/difficulty_profiles.tres",
+                   self.root / "scripts/core/difficulty_profiles.gd"]
+        if not all(p.is_file() for p in sources):
+            return {}
+        try:
+            key = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in sources)
+            if self._profile_cache is not None and self._profile_cache[0] == key:
+                return self._profile_cache[1]
+            result = subprocess.run([self.godot_executable(), "--headless", "--path", str(self.root), "--script",
+                                     str(EDITOR / "validate_level.gd"), "--", "profiles"],
+                                    capture_output=True, text=True, timeout=self.config.get("validation_timeout_seconds", 30))
+            if result.returncode == 0 and "SCRIPT ERROR:" not in result.stderr:
+                for line in reversed(result.stdout.splitlines()):
+                    if line.startswith("CE_EDITOR_PROFILES "):
+                        data = parse(line[len("CE_EDITOR_PROFILES "):])
+                        if isinstance(data, dict):
+                            self._profile_cache = key, data
+                            return data
+        except (OSError, ValueError, Problem, subprocess.TimeoutExpired):
+            pass
+        # Editing can still proceed offline; validation before save remains
+        # mandatory and the editor labels unavailable defaults explicitly.
+        return {}
+
     def bootstrap(self):
         with self.lock:
             return {"assets": self.assets(), "levels": self.list_levels(), "registry": self.registry_data(),
-                    "bin": self.list_bin(), "retired_ids": self.retired_ids(), "config": {k: v for k, v in self.config.items() if k != "godot_executable"}}
+                    "bin": self.list_bin(), "retired_ids": self.retired_ids(), "difficulty_profiles": self.difficulty_profiles(), "config": {k: v for k, v in self.config.items() if k != "godot_executable"}}
 
     def checked_registry(self, request):
         snapshot = self.registry_data()

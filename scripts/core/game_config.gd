@@ -68,3 +68,7 @@ extends Resource
 @export_range(24, 40, 1) var large_clue_font_size: int = 30
 @export var soft_scene_tint: Color = Color(0.93, 0.91, 0.88, 1.0)
 @export_range(1, 60, 1) var break_reminder_minutes: int = 15
+
+@export_group("Unfinished Sessions")
+@export var unfinished_sessions_enabled: bool = true
+@export_range(2.0, 60.0, 1.0) var session_checkpoint_seconds: float = 10.0

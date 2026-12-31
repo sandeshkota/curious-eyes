@@ -240,6 +240,14 @@ static func validate_level(
 
 	# Optional per-level hint budget. JSON numbers are floats, so accept
 	# only finite whole values in the supported range.
+	# Optional per-level physical-screen adaptive-touch overrides.
+	for key in ["touch_target", "touch_padding"]:
+		if data.has(key):
+			var value: Variant = data[key]
+			var lower := 24.0 if key == "touch_target" else 0.0
+			var upper := 96.0 if key == "touch_target" else 48.0
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value) < lower or float(value) > upper:
+				errors.append("Invalid " + key + " override")
 	if data.has("hint_limit"):
 		var hint_limit: Variant = data["hint_limit"]
 		if not (hint_limit is int or hint_limit is float):

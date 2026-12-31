@@ -179,13 +179,13 @@ func _run() -> void:
 	root.size = old_size
 	await process_frame
 	await process_frame
-	game._load_selected_level()
+	game._on_replay_requested()
 	check(is_equal_approx(zoom.zoom_factor, 1.0) and game.found_objects.is_empty(), "Replay resets zoom and progress")
 	game.zoom_in_button.pressed.emit()
 	check(zoom.zoom_factor > 1.0, "Zoom resumes after replay")
 	game._show_loading_error()
 	check(game.zoom_in_button.disabled and game.zoom_out_button.disabled, "Error disables zoom controls")
-	game._load_selected_level()
+	game._on_replay_requested()
 	zoom.config.scene_zoom_enabled = false
 	game._fit_scene()
 	check(not game.zoom_bar.visible and is_equal_approx(zoom.zoom_factor, 1.0), "Config can disable zoom")

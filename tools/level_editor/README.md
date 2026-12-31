@@ -187,3 +187,14 @@ Keep `tools/level_editor/bin/` and `tools/level_editor/retired_level_ids.json`
 in your project backups if present. Both are editor-only files, covered by
 the editor's existing export exclusion. See `docs/step70_audio_and_bin.md`
 for further details.
+
+## Difficulty profiles (Step 71)
+New levels default to Explorer; an optional editor_config.json
+`default_difficulty` field may change that. Choose Relaxed, Explorer, Expert or
+a legacy difficulty in Level details. The editor reads the configured Godot
+resource `resources/difficulty_profiles.tres` so profile recommendations and
+hint defaults stay in sync. The recommended object counts are advisory, and
+legacy labels preserve the original game settings. Blank fields in the Hints
+and Adaptive touch overrides groups inherit the selected profile. See
+`docs/step71_72_difficulty_and_sessions.md` for the complete schema, session
+recovery behavior and test instructions.
