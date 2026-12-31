@@ -1,0 +1,83 @@
+
+{
+  "schema_version": 1,
+  "id": "level_002",
+  "level_number": 2,
+  "name": "The Toy Room",
+  "difficulty": "beginner",
+  "scene_size": {
+	"width": 1920,
+	"height": 800
+  },
+  "background": null,
+  "targets": [
+	{
+	  "id": "ball_01",
+	  "name": "Ball",
+	  "position": {"x": 0.15, "y": 0.25},
+	  "color": "#D97065",
+	  "hitbox": {
+		"type": "circle",
+		"radius": 55
+	  }
+	},
+	{
+	  "id": "block_01",
+	  "name": "Building Block",
+	  "position": {"x": 0.40, "y": 0.35},
+	  "color": "#729BC2",
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 100,
+		"height": 100
+	  }
+	},
+	{
+	  "id": "balloon_01",
+	  "name": "Balloon",
+	  "position": {"x": 0.75, "y": 0.20},
+	  "color": "#E9A64B",
+	  "hitbox": {
+		"type": "ellipse",
+		"radius_x": 40,
+		"radius_y": 60
+	  }
+	},
+	{
+	  "id": "book_01",
+	  "name": "Book",
+	  "position": {"x": 0.22, "y": 0.75},
+	  "color": "#90B880",
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 130,
+		"height": 90
+	  }
+	},
+	{
+	  "id": "kite_01",
+	  "name": "Kite",
+	  "position": {"x": 0.55, "y": 0.70},
+	  "color": "#B39BCB",
+	  "hitbox": {
+		"type": "polygon",
+		"points": [
+		  {"x": 0, "y": -65},
+		  {"x": 45, "y": 0},
+		  {"x": 0, "y": 65},
+		  {"x": -45, "y": 0}
+		]
+	  }
+	},
+	{
+	  "id": "wheel_01",
+	  "name": "Wheel",
+	  "position": {"x": 0.85, "y": 0.75},
+	  "color": "#817568",
+	  "hitbox": {
+		"type": "circle",
+		"radius": 45
+	  }
+	}
+  ]
+}
