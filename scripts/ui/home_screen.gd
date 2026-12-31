@@ -2,6 +2,10 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
+var home_art: TextureRect
+@export_file("*.png", "*.webp", "*.jpg", "*.jpeg") var home_background_path: String = "res://assets/backgrounds/garden_001.png"
+const LEVEL_PREVIEW = preload("res://scripts/ui/level_preview.gd")
 const CONFIG = preload("res://resources/game_config.tres")
 const APP_INFO = preload("res://scripts/core/app_info.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
@@ -48,6 +52,10 @@ func _ready() -> void:
 	_clear_status()
 
 	_apply_visual_style()
+	_build_home_art()
+	_fit_home()
+	resized.connect(_fit_home)
+	UI_STYLE.apply_theme(self)
 
 	play_button.pressed.connect(
 		_on_play_pressed
@@ -281,3 +289,44 @@ func _play_label() -> String:
 	if not ProgressManager.latest_unfinished().is_empty():
 		return "Continue Game"
 	return "Continue Playing" if not ProgressManager.completed.is_empty() and not ProgressManager.next_adventure().is_empty() else "Play"
+
+
+func _build_home_art() -> void:
+	# Reuse existing original storybook artwork; optional if the art was moved.
+	var path := home_background_path
+	if path.is_empty() or not ResourceLoader.exists(path, "Texture2D"):
+		path = _fallback_home_art()
+	if path.is_empty():
+		return
+	home_art = TextureRect.new()
+	home_art.name = "HomeArtwork"
+	home_art.texture = ResourceLoader.load(path) as Texture2D
+	home_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	home_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	home_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(home_art)
+	move_child(home_art, background.get_index() + 1)
+	home_art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home_art.self_modulate.a = 0.12 if UI_STYLE.is_dark() else 0.19
+
+
+func _fit_home() -> void:
+	SAFE_LAYOUT.apply(self, $CenterContainer, Vector4(40, 40, 40, 56))
+	var p := SAFE_LAYOUT.insets(self, Vector4(40, 40, 40, 32))
+	var footer: MarginContainer = $Footer
+	footer.offset_bottom = -p.w
+	footer.offset_top = -p.w - 34
+	footer.offset_left = p.x
+	footer.offset_right = -p.z
+
+
+func _fallback_home_art() -> String:
+	if not LevelManager.is_registry_loaded():
+		LevelManager.load_registry()
+	for category in LevelManager.get_categories(true):
+		for entry in LevelManager.get_levels(str(category.get("id", "")), true):
+			var metadata := LEVEL_PREVIEW.read(str(entry.get("path", "")), str(entry.get("id", "")))
+			var path := str(metadata.get("background", ""))
+			if not path.is_empty() and ResourceLoader.exists(path, "Texture2D"):
+				return path
+	return ""

@@ -2,15 +2,17 @@ extends Control
 
 signal level_selected(category_id: String, level_id: String)
 
+const LEVEL_PREVIEW = preload("res://scripts/ui/level_preview.gd")
 const LEVEL_CARD_SCENE = preload("res://scenes/components/level_card.tscn")
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 
 # Leave empty to preview the first enabled category when running this scene alone.
 @export var category_id: String = ""
 
 var _is_starting_game: bool = false
 
-@onready var back_button: Button = $MainMargin/MainLayout/Header/BackButton
+@onready var back_button: Button = $MainMargin/MainLayout/BackButton
 @onready var category_name_label: Label = $MainMargin/MainLayout/TitleContainer/CategoryName
 @onready var level_scroll: ScrollContainer = $MainMargin/MainLayout/LevelScroll
 @onready var level_list: VBoxContainer = $MainMargin/MainLayout/LevelScroll/LevelList
@@ -18,6 +20,7 @@ var _is_starting_game: bool = false
 
 
 func _ready() -> void:
+	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)
 	# Context must already be set before the destination scene enters the tree.
@@ -26,6 +29,7 @@ func _ready() -> void:
 	if not browsed_category_id.is_empty():
 		category_id = browsed_category_id
 	populate_levels()
+	UI_STYLE.apply_theme(self)
 
 
 # May be called before or after the scene enters the tree.
@@ -96,50 +100,13 @@ func populate_levels() -> void:
 		card.level_selected.connect(_on_level_selected)
 		level_list.add_child(card)
 
+	UI_STYLE.apply_theme(self)
 	print("Levels displayed: ", category_id, " / ", level_list.get_child_count())
 
 
 # Read display metadata only; full gameplay validation remains in LevelLoader.
 func _read_level_metadata(path: String, expected_id: String) -> Dictionary:
-	if path.is_empty() or expected_id.is_empty() or not FileAccess.file_exists(path):
-		push_warning("Level preview file unavailable: " + path)
-		return {}
-
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		push_warning("Unable to open level preview: " + path)
-		return {}
-
-	var json := JSON.new()
-	var error := json.parse(file.get_as_text())
-	file.close()
-
-	if error != OK or not json.data is Dictionary:
-		push_warning("Invalid level preview JSON: " + path)
-		return {}
-
-	var data: Dictionary = json.data
-	var number: Variant = data.get("level_number", null)
-	var title: Variant = data.get("name", null)
-	if data.get("id") != expected_id:
-		push_warning("Level preview ID mismatch: " + path)
-		return {}
-	if not (number is int or number is float) or number < 1 or number != floor(number):
-		push_warning("Invalid level preview number: " + path)
-		return {}
-	if not title is String or title.strip_edges().is_empty():
-		push_warning("Invalid level preview name: " + path)
-		return {}
-
-	var session: Dictionary = ProgressManager.session_for(data)
-	var background: Variant = data.get("background", "")
-	return {
-		"level_number": int(number),
-		"name": title,
-		"background": background if background is String else "",
-		"session": session,
-		"target_count": session["layout"].size() if not session.is_empty() and not session["layout"].is_empty() else (data["targets"].size() if data.get("targets") is Array else 0)
-	}
+	return LEVEL_PREVIEW.read(path, expected_id)
 
 
 func _clear_levels() -> void:

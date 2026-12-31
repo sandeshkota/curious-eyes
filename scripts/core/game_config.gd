@@ -58,7 +58,7 @@ extends Resource
 @export_range(1, 1000, 1) var tutorial_revision: int = 1
 
 @export_group("About")
-@export var about_team_name: String = "Curious Eyes Team"
+@export var about_team_name: String = "Sandesh Kota"
 @export_multiline var about_credits: String = ""
 @export var about_version_fallback: String = "0.1.0-dev"
 

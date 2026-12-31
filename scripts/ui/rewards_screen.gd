@@ -1,13 +1,14 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 const STARS = preload("res://assets/ui/icons/completion_stars.svg")
 const TROPHY = preload("res://assets/ui/trophy.svg")
 const CHECKMARK = preload("res://assets/ui/icons/checkmark.svg")
 
-@onready var back_button: Button = $MainMargin/MainLayout/Header/BackButton
-@onready var title_label: Label = $MainMargin/MainLayout/Header/Title
+@onready var back_button: Button = $MainMargin/MainLayout/BackButton
+@onready var title_label: Label = $MainMargin/MainLayout/Title
 @onready var scroll: ScrollContainer = $MainMargin/MainLayout/RewardsScroll
 @onready var summary: HBoxContainer = $MainMargin/MainLayout/RewardsScroll/Content/Summary
 @onready var world_list: GridContainer = $MainMargin/MainLayout/RewardsScroll/Content/WorldList
@@ -23,6 +24,7 @@ var _single_star: AtlasTexture
 
 
 func _ready() -> void:
+	SAFE_LAYOUT.bind(self, $MainMargin)
 	$Background.color = UI_STYLE.BACKGROUND
 	UI_STYLE.apply_secondary_button(back_button)
 	back_button.pressed.connect(_on_back_pressed)
@@ -37,6 +39,7 @@ func _ready() -> void:
 	ProgressManager.progress_changed.connect(refresh)
 	refresh()
 	_fit_columns()
+	UI_STYLE.apply_theme(self)
 
 
 func _fit_columns() -> void:
@@ -94,6 +97,7 @@ func refresh() -> void:
 
 	# Preserve the user's position when live data is refreshed.
 	scroll.set_deferred("scroll_vertical", previous_scroll)
+	UI_STYLE.apply_theme(self)
 	_fit_columns()
 
 

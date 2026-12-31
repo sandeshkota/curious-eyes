@@ -291,13 +291,13 @@ func _test_ui_and_gameplay() -> void:
 	var category_screen = current_scene
 	var card = category_screen.category_list.get_child(0)
 	_check(card.trophy_earned and card.level_count_label.text.contains("Trophy earned"), "World card displays collected trophy")
-	card.explore_button.pressed.emit()
-	ready = await _wait_screen(nav.SCREEN_LEVELS)
-	_check(ready, "Open completed world's level selection")
+	var level_card = card.level_tiles.get_child(0)
+	_check(level_card.completed and level_card.caption.text.contains("Done") and not level_card.disabled, "Completed inline tile displays completion without blocking replay")
+	level_card.pressed.emit()
+	ready = await _wait_screen(nav.SCREEN_GAME)
+	_check(ready, "Replay opens gameplay directly from the world")
 	if not ready:
 		return
-	var level_card = current_scene.level_list.get_child(0)
-	_check(level_card.completed and level_card.level_number_label.text.contains("3 stars") and level_card.play_button.text == "Replay", "Completed level card displays stars without blocking replay")
 	config.rewards_enabled = false
 	_check(nav.navigate_to_root(HOME), "Return home with rewards disabled")
 	ready = await _wait_screen(HOME)

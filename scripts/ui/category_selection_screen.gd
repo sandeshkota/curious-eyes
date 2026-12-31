@@ -1,19 +1,24 @@
 extends Control
 
 signal category_selected(category_id: String)
+signal level_selected(category_id: String, level_id: String)
+var _launch_pending := false
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const CATEGORY_CARD_SCENE = preload("res://scenes/components/category_card.tscn")
 
-@onready var back_button: Button = $MainMargin/MainLayout/Header/BackButton
+@onready var back_button: Button = $MainMargin/MainLayout/BackButton
 @onready var category_list: VBoxContainer = $MainMargin/MainLayout/CategoryScroll/CategoryList
 @onready var status_label: Label = $MainMargin/MainLayout/StatusLabel
 
 
 func _ready() -> void:
+	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)
 	populate_categories()
+	UI_STYLE.apply_theme(self)
 
 
 func populate_categories() -> void:
@@ -41,7 +46,10 @@ func populate_categories() -> void:
 		card.trophy_earned = ProgressManager.has_world_trophy(category_id)
 		card.configure(category, level_count)
 		card.category_selected.connect(_on_category_selected)
+		card.level_selected.connect(_on_level_selected)
 		category_list.add_child(card)
+		card.show_levels(LevelManager.get_levels(category_id, true))
+	UI_STYLE.apply_theme(self)
 
 
 func _clear_categories() -> void:
@@ -94,5 +102,25 @@ func _apply_visual_style() -> void:
 	$Background.color = UI_STYLE.BACKGROUND
 	$MainMargin/MainLayout/TitleContainer/Title.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
 	$MainMargin/MainLayout/TitleContainer/Subtitle.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
-	$MainMargin/MainLayout/Footer.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
 	status_label.add_theme_color_override("font_color", UI_STYLE.ERROR_TEXT)
+
+
+func _on_level_selected(category_id: String, level_id: String) -> void:
+	if _launch_pending or NavigationManager.is_navigating() or back_button.disabled:
+		return
+	if not ProgressManager.is_unlocked(category_id, level_id):
+		_show_status("Complete the previous level first.")
+		return
+	_launch_pending = true
+	back_button.disabled = true
+	status_label.hide()
+	if not LevelManager.select_level(category_id, level_id):
+		_launch_pending = false
+		back_button.disabled = false
+		_show_status("This level is not available.")
+		return
+	level_selected.emit(category_id, level_id)
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_GAME):
+		_launch_pending = false
+		back_button.disabled = false
+		_show_status("We couldn't open this level. Please try again.")

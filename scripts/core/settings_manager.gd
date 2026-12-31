@@ -4,6 +4,7 @@ signal settings_changed
 const AUDIO_MANAGER = preload("res://scripts/core/audio_manager.gd")
 const VOLUME_DEFAULTS = {"music": 0.35, "sound_effects": 0.55}
 const DEFAULTS = {
+	"dark_mode": false,
 	"tap_feedback": true,
 	"adaptive_touch": true,
 	"music": true,

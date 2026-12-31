@@ -10,6 +10,7 @@ const LEVEL_LOADER = preload(
 )
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
@@ -84,6 +85,10 @@ func _ready() -> void:
 	_base_touch_target = target_input_controller.minimum_touch_target
 	_base_touch_padding = target_input_controller.maximum_touch_padding
 	_configure_exit_controls()
+	SAFE_LAYOUT.bind(self, $MainLayout, Vector4(24, 24, 24, 32))
+	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
+	slot.item_rect_changed.connect(_align_back_button)
+	_align_back_button.call_deferred()
 	scene_zoom.configure(play_area, scene_content)
 	_configure_zoom_controls()
 	_build_break_reminder()
@@ -229,6 +234,7 @@ func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}) -> bo
 	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
 	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode) if _session_enabled else ""
 	back_button.text = "Pause" if _session_enabled else "Back"
+	UI_STYLE.apply_theme(self)
 	if is_instance_valid(SettingsManager.audio_manager):
 		SettingsManager.audio_manager.level_started()
 
@@ -966,6 +972,7 @@ func _apply_player_preferences() -> void:
 		var enabled: bool = SettingsManager.enabled("break_reminders")
 		break_reminder.configure(enabled, clampi(int(COMFORT_CONFIG.get("break_reminder_minutes")), 1, 60) * 60.0)
 		set_process(true)
+	UI_STYLE.apply_theme(self)
 
 
 func _build_break_reminder() -> void:
@@ -1184,3 +1191,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	else:
 		_on_back_pressed()
 	get_viewport().set_input_as_handled()
+
+
+func _align_back_button() -> void:
+	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
+	back_button.position = slot.global_position - global_position + Vector2(0, maxf(0.0, (slot.size.y - 96.0) / 2.0))
+	back_button.size = Vector2(slot.size.x, 96)

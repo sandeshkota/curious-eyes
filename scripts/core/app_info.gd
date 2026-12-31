@@ -12,4 +12,4 @@ static func version_text() -> String:
 
 static func team_name() -> String:
 	var team := str(CONFIG.get("about_team_name")).strip_edges()
-	return team if not team.is_empty() else "Curious Eyes Team"
+	return team if not team.is_empty() and team != "Curious Eyes Team" else "Sandesh Kota"

@@ -84,7 +84,7 @@ func _run() -> void:
 		ids_ok = ids_ok and card.category_id == id and bool(data.get("enabled", true))
 		labels_ok = labels_ok and card.category_name.text == str(data.get("name", "Category Name"))
 		counts_ok = counts_ok and card.level_count_label.text == expected_count
-		buttons_ok = buttons_ok and card.explore_button.disabled == (count == 0)
+		buttons_ok = buttons_ok and not card.explore_button.visible and card.level_tiles.get_child_count() == count
 		if unique_ids.has(card.category_id):
 			ids_ok = false
 		unique_ids.append(card.category_id)
@@ -92,7 +92,7 @@ func _run() -> void:
 	_check(ids_ok and unique_ids.size() == categories.size(), "Enabled category IDs are unique and ordered")
 	_check(labels_ok and not unique_ids.is_empty(), "Category names match registry")
 	_check(counts_ok and not unique_ids.is_empty(), "Level counts match registry")
-	_check(buttons_ok and not unique_ids.is_empty(), "Explore availability matches level counts")
+	_check(buttons_ok and not unique_ids.is_empty(), "Inline tile count matches levels; extra Explore step hidden")
 	var old_cards: Array = []
 	for child in category_list.get_children():
 		old_cards.append(weakref(child))
@@ -106,38 +106,43 @@ func _run() -> void:
 		freed = freed and reference.get_ref() == null
 	_check(freed, "Previous cards released")
 
-	print("Category selection signal")
+	print("Direct level selection")
 	var selected_ids: Array[String] = []
-	screen.category_selected.connect(func(id: String): selected_ids.append(id))
+	screen.level_selected.connect(func(cid: String, lid: String): selected_ids.append(cid + "/" + lid))
 	var playable_card = null
+	var tile = null
 	for child in category_list.get_children():
-		if not child.explore_button.disabled:
-			playable_card = child
+		for candidate in child.level_tiles.get_children():
+			if candidate is Button and not candidate.disabled:
+				playable_card = child
+				tile = candidate
+				break
+		if tile != null:
 			break
-	_check(playable_card != null, "Playable category exists")
+	_check(tile != null, "Playable level tile exists")
 	var category_id: String = ""
-	var original_category_id: String = manager.get_current_category_id()
-	var original_level_id: String = manager.get_current_level_id()
-	if playable_card != null:
+	var level_id: String = ""
+	if tile != null:
 		category_id = playable_card.category_id
-		playable_card.explore_button.pressed.emit()
-		_check(selected_ids == [category_id], "Explore emits exactly one correct category ID")
+		level_id = tile.level_id
+		tile.pressed.emit()
+		_check(selected_ids == [category_id + "/" + level_id], "Tile emits exactly one correct selection")
 	else:
-		_check(false, "Explore emits exactly one correct category ID")
+		_check(false, "Tile emits exactly one correct selection")
 
-	var levels_open: bool = await _wait_for_screen(navigation.SCREEN_LEVELS)
-	_check(levels_open and current_scene.get("category_id") == category_id
-		and navigation.get_level_category_id() == category_id,
-		"Explore opens levels for the selected category")
-	_check(manager.get_current_category_id() == original_category_id
-		and manager.get_current_level_id() == original_level_id,
-		"Browsing does not change gameplay selection")
-	if not levels_open:
+	var game_open: bool = await _wait_for_screen(navigation.SCREEN_GAME)
+	_check(game_open and current_scene.current_level.get("id") == level_id,
+		"Tile opens gameplay directly")
+	_check(manager.get_current_category_id() == category_id and manager.get_current_level_id() == level_id
+		and navigation.get_history() == [navigation.SCREEN_HOME, navigation.SCREEN_CATEGORIES],
+		"Gameplay selection and shortened history are correct")
+	if not game_open:
 		_finish()
 		return
-	current_scene.get_node("MainMargin/MainLayout/Header/BackButton").pressed.emit()
+	current_scene.back_button.pressed.emit()
+	current_scene.exit_leave_button.pressed.emit()
 	var categories_open: bool = await _wait_for_screen(navigation.SCREEN_CATEGORIES)
-	_check(categories_open, "Back from levels returns to categories")
+	_check(categories_open, "Back from gameplay returns to worlds")
 	if not categories_open:
 		_finish()
 		return

@@ -40,22 +40,6 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 32
 
-[node name="Header" type="HBoxContainer" parent="MainMargin/MainLayout" unique_id=1557028847]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 16
-
-[node name="BackButton" type="Button" parent="MainMargin/MainLayout/Header" unique_id=59762570]
-custom_minimum_size = Vector2(200, 96)
-layout_mode = 2
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 32
-text = "Back"
-
-[node name="HeaderSpacer" type="Control" parent="MainMargin/MainLayout/Header" unique_id=1666334462]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
 
 [node name="TitleContainer" type="VBoxContainer" parent="MainMargin/MainLayout" unique_id=1324550495]
 layout_mode = 2
@@ -97,3 +81,9 @@ theme_override_colors/font_color = Color(0.65098, 0.419608, 0.270588, 1)
 theme_override_font_sizes/font_size = 28
 horizontal_alignment = 1
 autowrap_mode = 3
+
+[node name="BackButton" type="Button" parent="MainMargin/MainLayout"]
+custom_minimum_size = Vector2(0, 96)
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "Back"

@@ -89,6 +89,7 @@ func _refresh_display() -> void:
 	resume_label.visible = available and not resume_label.text.is_empty()
 	play_button.disabled = not available or locked or level_id.is_empty()
 	_configure_thumbnail()
+	UI_STYLE.apply_branch(self, UI_STYLE.is_dark())
 
 
 func _configure_thumbnail() -> void:

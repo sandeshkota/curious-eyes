@@ -1,6 +1,12 @@
 extends PanelContainer
 
 signal category_selected(category_id: String)
+signal level_selected(category_id: String, level_id: String)
+
+const LEVEL_TILE = preload("res://scripts/ui/level_tile.gd")
+var level_tiles: HBoxContainer
+var level_scroll: ScrollContainer
+var _inline := false
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
@@ -23,6 +29,7 @@ func _ready() -> void:
 	_apply_visual_style()
 	explore_button.pressed.connect(_on_explore_pressed)
 	_refresh_display()
+	UI_STYLE.apply_branch(self, UI_STYLE.is_dark())
 
 
 func configure(data: Dictionary, available_level_count: int) -> void:
@@ -43,6 +50,9 @@ func _refresh_display() -> void:
 	if trophy_earned and REWARD_CATALOG.enabled():
 		level_count_label.text += "\nTrophy earned"
 	_configure_thumbnail()
+	if _inline:
+		$Content/ThumbnailContainer.hide()
+		explore_button.hide()
 	var category_enabled: bool = bool(_category_data.get("enabled", true))
 	var can_explore: bool = not category_id.is_empty() and category_enabled and level_count > 0
 	explore_button.disabled = not can_explore
@@ -79,3 +89,42 @@ func _on_explore_pressed() -> void:
 	if explore_button.disabled or category_id.is_empty():
 		return
 	category_selected.emit(category_id)
+
+
+# Inline browsing mode retains the standalone card API for older screens.
+func show_levels(entries: Array[Dictionary]) -> void:
+	_inline = true
+	custom_minimum_size.y = 0
+	$Content/ThumbnailContainer.hide()
+	explore_button.hide()
+	if is_instance_valid(level_scroll):
+		level_scroll.free()
+	level_scroll = ScrollContainer.new()
+	level_scroll.name = "LevelScroll"
+	level_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	level_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	level_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	level_scroll.follow_focus = true
+	level_scroll.scroll_deadzone = 16
+	level_scroll.custom_minimum_size.y = 244
+	$Content.add_child(level_scroll)
+	level_tiles = HBoxContainer.new()
+	level_tiles.name = "LevelTiles"
+	level_tiles.add_theme_constant_override("separation", 18)
+	level_scroll.add_child(level_tiles)
+	for i in entries.size():
+		var tile := LEVEL_TILE.new()
+		level_tiles.add_child(tile)
+		tile.configure(category_id, entries[i], i)
+		tile.pressed.connect(_on_level_tile_pressed.bind(tile))
+	if entries.is_empty():
+		var empty := Label.new()
+		empty.text = "New levels are coming soon!"
+		empty.add_theme_font_size_override("font_size", 30)
+		level_tiles.add_child(empty)
+	UI_STYLE.apply_branch(self, UI_STYLE.is_dark())
+
+
+func _on_level_tile_pressed(tile: Button) -> void:
+	if not tile.disabled:
+		level_selected.emit(category_id, tile.level_id)

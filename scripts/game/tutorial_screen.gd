@@ -24,6 +24,7 @@ func _ready() -> void:
 	_continue_to_game = NavigationManager.tutorial_continues_to_game()
 	super._ready()
 	_build_guide()
+	UI_STYLE.apply_theme(self)
 	target_input_controller.tap_processed.connect(_on_practice_tap)
 	hint_controller.state_changed.connect(_on_practice_hint_changed)
 
@@ -179,6 +180,7 @@ func _complete_level() -> void:
 		guide_label.text += " Your tutorial preference couldn't be saved."
 	skip_button.text = "Play" if _continue_to_game else "Done"
 	UI_STYLE.apply_primary_button(skip_button)
+	UI_STYLE.apply_branch(skip_button, UI_STYLE.is_dark())
 	skip_button.grab_focus()
 
 
@@ -196,10 +198,11 @@ func _on_skip_or_finish() -> void:
 	_leave_practice(_continue_to_game)
 
 
-# Back abandons practice without marking it seen. Skip is the explicit choice.
+# Back dismisses practice; the next Play should start the real game.
 func _on_back_pressed() -> void:
 	if _leaving or NavigationManager.is_navigating():
 		return
+	_acknowledge_tutorial()
 	_leave_practice(false)
 
 

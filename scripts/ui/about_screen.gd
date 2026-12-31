@@ -1,6 +1,7 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const APP_INFO = preload("res://scripts/core/app_info.gd")
 const CONFIG = preload("res://resources/game_config.tres")
 
@@ -14,6 +15,7 @@ var status_label: Label
 
 func _ready() -> void:
 	var bg := ColorRect.new()
+	bg.name = "Background"
 	bg.color = UI_STYLE.BACKGROUND
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -21,8 +23,7 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
+	SAFE_LAYOUT.bind(self, margin)
 	var layout := VBoxContainer.new()
 	layout.add_theme_constant_override("separation", 24)
 	margin.add_child(layout)
@@ -67,6 +68,7 @@ func _ready() -> void:
 	back_button = _button("Back")
 	layout.add_child(back_button)
 	back_button.pressed.connect(_go_back)
+	UI_STYLE.apply_theme(self)
 
 
 func _label(message: String, font_size: int, secondary: bool = false) -> Label:

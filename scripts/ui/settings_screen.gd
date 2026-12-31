@@ -1,6 +1,7 @@
 extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const DANGER_COLOR = Color("#9C4D43")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 var difficulty_selector: OptionButton
@@ -23,6 +24,7 @@ var _reset_in_progress: bool = false
 
 func _ready() -> void:
 	var bg := ColorRect.new()
+	bg.name = "Background"
 	bg.color = UI_STYLE.BACKGROUND
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -30,8 +32,7 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
+	SAFE_LAYOUT.bind(self, margin)
 	var layout := VBoxContainer.new()
 	layout.name = "SettingsLayout"
 	layout.add_theme_constant_override("separation", 20)
@@ -49,6 +50,8 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 18)
 	scroll.add_child(content)
 
+	content.add_child(_label("Appearance", 34))
+	_add_toggle(content, "dark_mode", "Dark mode", "Use a darker interface throughout the game. Pictures retain their original colors.")
 	content.add_child(_label("Gameplay", 34))
 	_add_difficulty(content)
 	_add_toggle(content, "tap_feedback", "Tap feedback", "Show gentle visual feedback when tapping objects.")
@@ -279,6 +282,7 @@ func _refresh() -> void:
 		var value: float = SettingsManager.volume(key)
 		volume_sliders[key].set_value_no_signal(value)
 		volume_labels[key].text = "%d%%" % roundi(value * 100.0)
+	UI_STYLE.apply_theme(self)
 
 
 func _set_status(message: String) -> void:

@@ -190,7 +190,7 @@ func _run() -> void:
 	ProjectSettings.set_setting("application/config/version", original_version)
 	check(APP_INFO.version_text().begins_with("Version ") or APP_INFO.version_text() == "Development build", "Version fallback resolves")
 
-	# Back is not Skip: a genuinely fresh user has no unfinished game.
+	# A fresh user can dismiss onboarding; the next Play opens the real game.
 	progress.unfinished.clear()
 	clean(settings_file)
 	settings.reload_settings()
@@ -199,12 +199,10 @@ func _run() -> void:
 	check(nav.get_current_screen_id() == "tutorial", "Fresh user sees tutorial again")
 	current_scene.back_button.pressed.emit()
 	await settle()
-	check(nav.get_current_screen_id() == "home" and not settings.has_seen_tutorial(revision), "Back abandons without acknowledging")
+	check(nav.get_current_screen_id() == "home" and settings.has_seen_tutorial(revision), "Back acknowledges practice and returns Home")
 	current_scene.play_button.pressed.emit()
 	await settle()
-	current_scene.skip_button.pressed.emit()
-	await settle()
-	check(nav.get_current_screen_id() == "game" and settings.has_seen_tutorial(revision), "First-run Skip starts real game and saves preference")
+	check(nav.get_current_screen_id() == "game" and settings.has_seen_tutorial(revision), "Play after dismissing practice starts real game")
 
 	# Existing player and disabled feature both bypass the first-run tutorial.
 	clean(settings_file)
