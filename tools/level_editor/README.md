@@ -205,3 +205,10 @@ size for each game. Select a target and use **Alternative hiding spots** to add
 approved locations, scale and rotation. **Preview → New arrangement** runs the
 same safe layout generator used by the game. See
 [Step 73 installation and authoring guide](../../docs/step73_replay_and_launcher.md).
+
+## Step 74 editor productivity and quality checks
+
+Use **Duplicate on canvas**, action-aware undo/redo, **Suggest best shape**,
+**Suggest all hitboxes**, **Quality & statistics**, the randomized-layout
+**Stress test**, and **Check library**. See
+[Step 74 installation, configuration and verification](../../docs/step74_editor_productivity.md).

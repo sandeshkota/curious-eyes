@@ -1,10 +1,10 @@
 "use strict";
 const $=id=>document.getElementById(id), canvas=$("canvas"), ctx=canvas.getContext("2d");
-const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene",previewData:null,previewLayout:{},placing:null};
+const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene",previewData:null,previewLayout:{},placing:null,duplicating:null,qualityAlternates:false};
 const view={scale:1,x:0,y:0}, images=new Map();
 let drag=null, pendingDraw=false, space=false, fitPending=false;
 const groupOpen=new Map();
-let moveContext=null, binContext=null;
+let moveContext=null, binContext=null, qualityText="";
 const assetURL=p=>"/api/asset?path="+encodeURIComponent(p);
 const textName=p=>p.split("/").at(-1).replace(/\.[^.]+$/,"").replace(/_/g," ");
 const displayData=()=>state.mode==="preview"&&state.previewData?state.previewData:state.data;
@@ -34,20 +34,28 @@ function syncCategory(){
   else if(!state.boot.registry.data.categories.some(c=>c.id===state.category))state.category=state.boot.registry.data.categories[0]?.id||"";
 }
 function confirmLeave(){return !dirty()||confirm("Discard unsaved changes to this level?");}
-function snapshot(){return {data:G.clone(state.data),selected:state.selected};}
+function snapshot(label="Edit level"){return {data:G.clone(state.data),selected:state.selected,label};}
 function record(before){
   if(JSON.stringify(before.data)!==serialized()){
+    if(before.label==="Edit level"){
+      const prior=before.data.targets,now=state.data.targets;
+      const a=prior.find(t=>t.id===before.selected),b=now.find(t=>t.id===state.selected);
+      if(now.length>prior.length)before.label="Add "+(b?.name||"target");
+      else if(now.length<prior.length)before.label="Delete "+(a?.name||"target");
+      else if(JSON.stringify(prior)!==JSON.stringify(now))before.label="Edit "+(b?.name||a?.name||"targets");
+      else before.label="Edit level settings";
+    }
     state.undo.push(before);if(state.undo.length>100)state.undo.shift();state.redo=[];
   }
 }
-function modify(fn){if(!state.data||state.mode!=="edit"||state.busy)return;const before=snapshot();fn();record(before);renderAll();}
+function modify(fn,label="Edit level"){if(!state.data||state.mode!=="edit"||state.busy)return;const before=snapshot(label);fn();record(before);renderAll();}
 function history(from,to){
   if(!state[from].length||state.mode!=="edit"||state.busy)return;
-  state[to].push(snapshot());const s=state[from].pop();state.data=s.data;state.selected=s.selected;state.placing=null;state.point=-1;state.polygon=null;renderAll();
+  const s=state[from].pop();state[to].push(snapshot(s.label));state.data=s.data;state.selected=s.selected;state.placing=null;state.duplicating=null;state.hitEdit=false;state.point=-1;state.polygon=null;renderAll();status((from==="undo"?"Undid: ":"Redid: ")+s.label,"good");
 }
 function reset(data,path=null,version=null){
   state.data=data;state.path=path;state.version=version;state.saved=path?serialized():null;
-  state.selected=null;state.placing=null;state.previewData=null;state.previewLayout={};state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
+  state.selected=null;state.placing=null;state.duplicating=null;state.previewData=null;state.previewLayout={};state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
   state.category=registeredCategory(path)?.id||state.boot.registry.data.categories[0]?.id||"";
   if(path)expandLevelGroup(registeredCategory(path));
   renderAll();requestFit();
@@ -71,7 +79,7 @@ function duplicateLevel(){
 function image(path){
   if(!path)return null;
   if(!images.has(path)){
-    const img=new Image();img.onload=draw;img.onerror=()=>{status("Could not load image: "+path,"error");draw();};img.src=assetURL(path);images.set(path,img);
+    const img=new Image();img.onload=()=>{draw();if(state.data&&!drag&&$("qualityPanel").open)renderQuality();};img.onerror=()=>{status("Could not load image: "+path,"error");draw();};img.src=assetURL(path);images.set(path,img);
   }
   return images.get(path);
 }
@@ -87,10 +95,23 @@ function spriteSize(t){
   const w=t.sprite.width??img?.naturalWidth??1,h=t.sprite.height??img?.naturalHeight??1;
   return ready(img)?G.fit(w,h,img.naturalWidth,img.naturalHeight):{width:w||120,height:h||120};
 }
-function uniqueTarget(base){
-  let id=base.replace(/[^a-zA-Z0-9_-]/g,"_")||"object", n=2;
-  const existing=new Set(state.data.targets.map(t=>t.id));
-  const prefix=id;while(existing.has(id))id=prefix+"_"+n++;return id;
+function uniqueTarget(base){return Quality.uniqueId(state.data.targets,base);}
+function beginDuplicate(){
+  const t=selected();if(!t||state.busy||state.mode!=="edit")return;
+  state.duplicating=state.duplicating===t.id?null:t.id;
+  state.placing=null;state.polygon=null;state.hitEdit=false;state.point=-1;
+  renderAll();status(state.duplicating?"Click a position for the duplicate. Escape cancels.":"Duplicate cancelled.");
+}
+function duplicateHere(t,p){
+  const data=state.data,copy=Quality.duplicateAt(t,data.targets,data.scene_size,p);
+  const box=Quality.rect(copy,data.scene_size,{},spriteSize(t));
+  if(Quality.outside(box,data.scene_size)){
+    status("Choose a position with the entire object inside the scene.","error");return;
+  }
+  const collision=data.targets.some(other=>Quality.intersects(box,Quality.rect(other,data.scene_size,{},spriteSize(other))));
+  if(collision){status("This spot overlaps another object's original position. Choose another spot.","error");return;}
+  modify(()=>{data.targets.push(copy);state.selected=copy.id;state.duplicating=null;state.point=-1;},"Duplicate "+t.name);
+  status("Duplicated "+t.name+". Alternative spots start empty. Change the name or sprite if this should be a different object.","good");
 }
 async function addObject(path,p){
   if(!state.data||state.mode!=="edit"||state.busy)return;
@@ -103,7 +124,7 @@ async function addObject(path,p){
     const s=state.data.scene_size, base=path.split("/").at(-1).replace(/\.[^.]+$/,"");
     const t={id:uniqueTarget(base),name:textName(path).replace(/\b\w/g,c=>c.toUpperCase()).replace(/ \d+$/,""),position:G.position(p||{x:s.width/2,y:s.height/2},s),color:"#78A38B",sprite:{path,width:G.round(d.width),height:G.round(d.height)},hitbox:G.fromBounds("rectangle",d.width/2,d.height/2)};
     try{t.hitbox=autoHitbox(t,"rectangle");}catch{}
-    modify(()=>{state.data.targets.push(t);state.selected=t.id;state.point=-1;});
+    modify(()=>{state.data.targets.push(t);state.selected=t.id;state.point=-1;state.duplicating=null;state.placing=null;});
   }catch(e){status("Could not add object: "+e.message,"error");}
 }
 async function setBackground(path){
@@ -118,13 +139,15 @@ async function setBackground(path){
     requestFit();
   }catch(e){status(e.message,"error");}
 }
-function autoHitbox(t,type){
+function alphaData(t){
   const img=image(t.sprite?.path);if(!ready(img))throw Error("Sprite image is not loaded");
   const dims=G.fit(512,512,img.naturalWidth,img.naturalHeight), c=document.createElement("canvas");
   c.width=Math.max(1,Math.round(dims.width));c.height=Math.max(1,Math.round(dims.height));
   const cctx=c.getContext("2d",{willReadFrequently:true});cctx.drawImage(img,0,0,c.width,c.height);
-  return G.alphaHitbox(type,cctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,spriteSize(t));
+  return [cctx.getImageData(0,0,c.width,c.height).data,c.width,c.height,spriteSize(t)];
 }
+function autoHitbox(t,type){return G.alphaHitbox(type,...alphaData(t));}
+function suggest(t){return Quality.suggestHitbox(...alphaData(t));}
 function button(label,fn,cls=""){const b=document.createElement("button");b.textContent=label;b.className=cls;b.onclick=fn;return b;}
 function node(tag,cls="",txt=""){const e=document.createElement(tag);if(cls)e.className=cls;if(txt)e.textContent=txt;return e;}
 // Keep disclosure state across every inspector/canvas redraw.
@@ -211,7 +234,7 @@ function renderTargets(){
     b.append(node("span","",t.name),node("small","",state.found.has(t.id)?"Found":t.hitbox.type));b.disabled=state.mode==="preview";root.append(b);
   }
 }
-function selectTarget(id){state.placing=null;state.selected=id;state.point=-1;state.polygon=null;renderAll();}
+function selectTarget(id){state.placing=null;state.duplicating=null;state.hitEdit=false;state.selected=id;state.point=-1;state.polygon=null;renderAll();}
 function renderInspector(){
   const root=$("targetInspector");clearGroup(root);const t=selected();if(!t||state.mode==="preview")return;
   const targetGroup=group(root,"inspector:target","Selected target"), grid=node("div","fields");targetGroup.append(grid);
@@ -240,10 +263,12 @@ function renderInspector(){
     },{wide:true,options:[...new Set([t.sprite.path,...state.boot.assets.object])].map(p=>({value:p,label:p.replace(/^res:\/\//,"")}))});
   }else field(spriteGrid,"Fallback color",t.color,v=>modify(()=>t.color=v),{wide:true});
   const tools=node("div","buttons");targetGroup.append(tools);
-  tools.append(button("Duplicate",()=>modify(()=>{const copy=G.clone(t);copy.id=uniqueTarget(t.id);const c=G.center(copy,state.data.scene_size);copy.position=G.position({x:c.x+20,y:c.y+20},state.data.scene_size);state.data.targets.push(copy);state.selected=copy.id;})),
+  tools.append(button(state.duplicating===t.id?"Cancel duplicate":"Duplicate on canvas",beginDuplicate,state.duplicating===t.id?"active":""),
     button("Forward",()=>modify(()=>{const a=state.data.targets,i=a.indexOf(t);if(i<a.length-1)[a[i],a[i+1]]=[a[i+1],a[i]];})),
     button("Backward",()=>modify(()=>{const a=state.data.targets,i=a.indexOf(t);if(i>0)[a[i],a[i-1]]=[a[i-1],a[i]];})),
     button("Delete",deleteTarget,"danger"));
+  const estimate=Quality.difficulty(t,state.data.scene_size,state.boot.config.quality,spriteSize(t));
+  targetGroup.append(node("p","help "+(estimate.level==="small"?"quality-warning":""),"Phone estimate: "+estimate.visualPx+" px visual · "+estimate.hitPx+" px hitbox · "+({small:"Small",balanced:"Balanced size",large:"Large / potentially obvious"})[estimate.level]+"."));
   const hitGroup=group(root,"inspector:hitbox","Hitbox");
   const h=t.hitbox,hgrid=node("div","fields");hitGroup.append(hgrid);
   field(hgrid,"Shape",h.type,v=>modify(()=>{const b=G.bounds(h);t.hitbox=G.fromBounds(v,b.x,b.y);state.point=-1;state.polygon=null;}),{wide:true,options:["circle","rectangle","ellipse","polygon"]});
@@ -251,6 +276,7 @@ function renderInspector(){
   for(const k of params)field(hgrid,k,h[k],v=>modify(()=>h[k]=v),{type:"number",min:.01,step:"any"});
   const actions=node("div","buttons");hitGroup.append(actions);
   actions.append(button(state.hitEdit?"Done editing shape":"Edit shape on canvas",()=>{state.hitEdit=!state.hitEdit;state.polygon=null;renderAll();},state.hitEdit?"active":""));
+  if(t.sprite)actions.append(button("Suggest best shape",()=>{try{const result=suggest(t);modify(()=>{t.hitbox=result.hitbox;state.point=-1;state.hitEdit=false;state.polygon=null;},"Suggest hitbox for "+t.name);status("Suggested "+result.hitbox.type+" from visible pixels. Review the outline; Undo restores the previous hitbox.","good");}catch(e){status(e.message,"error");}}));
   if(t.sprite)actions.append(button("Auto-fit visible pixels",()=>{try{const hb=autoHitbox(t,h.type);modify(()=>t.hitbox=hb);status("Suggested hitbox fitted from sprite alpha. Adjust it if needed.","good");}catch(e){status(e.message,"error");}}));
   if(h.type==="polygon"){
     actions.append(button(state.polygon?"Finish outline":"Draw outline",()=>{
@@ -271,7 +297,7 @@ function renderInspector(){
   }
   const placements=group(root,"inspector:placements","Alternative hiding spots",true,(t.placements||[]).length);
   placements.append(node("p","help","The original position is always slot 1. Add spots by clicking the scene. Each slot may have its own size and angle."));
-  const add=button(state.placing===t.id?"Cancel placement":"Add spot on canvas",()=>{state.placing=state.placing===t.id?null:t.id;state.polygon=null;state.hitEdit=false;renderAll();});
+  const add=button(state.placing===t.id?"Cancel placement":"Add spot on canvas",()=>{state.placing=state.placing===t.id?null:t.id;state.duplicating=null;state.polygon=null;state.hitEdit=false;renderAll();});
   add.disabled=(t.placements||[]).length>=15||state.busy;
   placements.append(add);
   const size=state.data.scene_size;
@@ -286,7 +312,151 @@ function renderInspector(){
   });
 
 }
-function deleteTarget(){const t=selected();if(t)modify(()=>{state.data.targets=state.data.targets.filter(x=>x!==t);state.placing=null;state.selected=null;state.point=-1;state.polygon=null;});}
+function deleteTarget(){const t=selected();if(t)modify(()=>{state.data.targets=state.data.targets.filter(x=>x!==t);state.placing=null;state.duplicating=null;state.selected=null;state.point=-1;state.polygon=null;});}
+function renderQuality(){
+  const root=$("qualityContent");root.replaceChildren();
+  if(!state.data){$("qualityCount").textContent="";return;}
+  const data=state.data, q=Quality.analyze(data,state.boot.config.quality,spriteSize,true), edit=state.mode==="edit"&&!state.busy;
+  const activeConflicts=data.randomization?.enabled?q.conflict.total:q.conflict.base;
+  const activeOutside=q.off.filter(p=>!p.slot||data.randomization?.enabled).length;
+  $("qualityCount").textContent=(activeConflicts+activeOutside+q.small+q.large)+" flags";
+  const metrics=node("div","quality-metrics");
+  for(const [label,value] of [["Target pool",q.pool],["Per game",q.requested],["Alt. spots",q.alternates],["Without alt.",q.withoutAlternates]]){
+    const item=node("div","quality-metric");item.append(node("strong","",String(value)),node("small","",label));metrics.append(item);
+  }
+  root.append(metrics,node("p","help",Object.entries(q.shapeCounts).map(([k,v])=>v+" "+k).join(" · ")||"No targets."));
+  const flags=node("div","quality-flags");
+  for(const [label,value] of [["Original overlaps",q.conflict.base],["Other slot conflicts",q.conflict.total-q.conflict.base],["Outside scene",q.off.length],["Small spots on phone",q.small],["Large spots on phone",q.large]]){
+    const row=node("div","quality-flag");row.append(node("span","",label),node("strong",value?"quality-warning":"",String(value)));flags.append(row);
+  }
+  root.append(flags);
+  const settings=Quality.config(state.boot.config.quality);
+  root.append(node("p","help","Estimates at "+settings.reference_width+" × "+settings.reference_play_height+" px play area. Small < "+settings.small_target_px+" px; large > "+settings.large_target_px+" px. Base + enabled alternative spots; size is not a visibility or difficulty guarantee."));
+  if(!data.background)root.append(node("p","quality-warning help","No background selected."));
+  const toggles=node("div","quality-actions"), opt=node("label","check"), cb=node("input");
+  cb.type="checkbox";cb.checked=state.qualityAlternates;cb.disabled=!edit;cb.onchange=()=>{state.qualityAlternates=cb.checked;draw();};
+  opt.append(cb,document.createTextNode("Show alternate-slot conflicts"));toggles.append(opt);
+  const show=button("Highlight conflicts",()=>{$("showOverlap").checked=true;draw();status("Overlap outlines: red = original conflict or edge, amber = possible alternative-slot conflict.");});
+  show.disabled=!edit;toggles.append(show);
+  const all=button("Suggest all sprite hitboxes",suggestAll);all.disabled=!edit||!data.targets.some(t=>t.sprite);toggles.append(all);
+  const stress=button("Stress-test replay",showStress);stress.disabled=!edit||!data.randomization?.enabled;toggles.append(stress);
+  root.append(toggles);
+  if(q.off.length||q.conflict.total||q.small||q.large){
+    const issues=node("div","quality-issues");
+    function issue(text,id,kind,alt=false){
+      const b=button(text,()=>{if(alt)state.qualityAlternates=true;selectTarget(id);$("showOverlap").checked=true;draw();},"quality-issue "+kind);b.disabled=!edit;issues.append(b);
+    }
+    q.off.slice(0,15).forEach(e=>issue(e.name+" · spot "+(e.slot+1)+" outside scene",e.id,"quality-warning",!!e.slot));
+    q.conflict.items.slice(0,15).forEach(({a,b})=>issue(a.name+" ("+(a.slot+1)+") × "+b.name+" ("+(b.slot+1)+")",a.id,a.slot||b.slot?"":"quality-warning",!!(a.slot||b.slot)));
+    q.difficultyRows.filter(r=>r.level!=="balanced").slice(0,15).forEach(r=>issue(r.name+" · spot "+(r.slot+1)+" · "+r.level+" ("+Math.min(r.visualPx,r.hitPx)+" px)",r.id,r.level==="small"?"quality-warning":"",!!r.slot));
+    root.append(issues);
+    if(q.conflict.total>15||q.off.length>15||q.small+q.large>15)root.append(node("p","help","Showing the first 15 issues in each group. Counts include all detected issues."));
+    if(q.conflict.total>q.conflict.base)root.append(node("p","help","Alt. spot conflicts are possibilities, not invalid layouts; the solver chooses non-overlapping slots."));
+  }
+}
+function suggestAll(){
+  if(!state.data||state.busy||state.mode!=="edit"||!confirm("Replace hitboxes for all sprite targets with suggested shapes? This is one undoable edit."))return;
+  busy(async()=>{
+    const data=state.data,before=snapshot("Suggest all sprite hitboxes"),changes=[],skipped=[];
+    for(const t of data.targets){
+      if(!t.sprite)continue;
+      try{await requireImage(t.sprite.path);changes.push([t,suggest(t).hitbox]);}
+      catch(e){skipped.push(t.name+": "+e.message);}
+    }
+    // Apply once, only after all image analysis completes.
+    for(const [t,h] of changes)t.hitbox=h;
+    state.point=-1;state.polygon=null;state.hitEdit=false;state.placing=null;state.duplicating=null;
+    record(before);
+    status("Suggested "+changes.length+" hitboxes; "+skipped.length+" skipped. Undo restores all changed hitboxes."+(skipped.length?"\n"+skipped.join("\n"):""),skipped.length?"":"good");
+  });
+}
+function reportDialog(title){
+  qualityText="";$("copyQuality").textContent="Copy report";$("qualityDialogTitle").textContent=title;$("qualityDialogContent").replaceChildren();$("copyQuality").hidden=true;
+  if(!$("qualityDialog").open)$("qualityDialog").showModal();
+  return $("qualityDialogContent");
+}
+function setQualityText(lines){qualityText=lines.join("\n");$("copyQuality").hidden=!qualityText;}
+function qualitySummary(parent,items){
+  const grid=node("div","quality-metrics report-metrics");
+  for(const [label,value] of items){const card=node("div","quality-metric");card.append(node("strong","",String(value)),node("small","",label));grid.append(card);}
+  parent.append(grid);
+}
+function showStress(){
+  if(!state.data?.randomization?.enabled||state.busy)return;
+  const root=reportDialog("Replay stress test"),c=Quality.config(state.boot.config.quality);
+  root.append(node("p","help","Uses the real Godot arrangement solver with sequential seeds, previous-layout avoidance and full layout validation. Unsaved edits are tested without saving progress."));
+  const fields=node("div","fields");root.append(fields);
+  const count=field(fields,"Trials",c.stress_trials,()=>{},{type:"number",min:1,max:c.stress_max_trials,step:"1"});
+  const seed=field(fields,"Starting seed",73,()=>{},{type:"number",min:0,max:2147483647,step:"1"});
+  const results=node("div","quality-results");
+  const run=button("Run stress test",()=>busy(async()=>{
+    const trials=Number(count.value),start=Number(seed.value);
+    if(!Number.isInteger(trials)||trials<1||trials>c.stress_max_trials||!Number.isInteger(start)||start<0||start>2147483647){results.textContent="Enter valid trial and seed values.";return;}
+    run.disabled=true;count.disabled=true;seed.disabled=true;results.className="quality-results";results.textContent="Testing "+trials+" arrangements with Godot…";
+    try{
+      const r=await api("/api/stress",{data:state.data,trials,seed:start});
+      results.replaceChildren();
+      qualitySummary(results,[["Valid",r.valid+"/"+r.trials],["Unique",r.unique],["Repeated in a row",r.repeats],["Max solve ms",r.max_ms]]);
+      results.append(node("p",r.failures.length?"quality-warning":"quality-ok",r.failures.length?"Some arrangements failed validation.":"Every sampled arrangement passed exact solver validation."));
+      if(r.unique===1&&r.trials>1)results.append(node("p","help","Only one arrangement was sampled. Add alternative spots or increase the pool for variety."));
+      results.append(node("p","help","Sampling does not prove every possible layout. Timing is measured in this Godot process, not on a phone."));
+      const freq=node("div","quality-issues");
+      for(const item of r.frequency)freq.append(node("div","quality-flag",item.name+": "+item.appearances+"/"+r.valid+" games · "+item.slots+" spots used"));
+      results.append(freq);
+      for(const f of r.failures)results.append(node("p","quality-warning","Seed "+f.seed+": "+f.error));
+      setQualityText(["Replay stress test: "+state.data.name,"Trials: "+r.trials+" | Valid: "+r.valid+" | Unique: "+r.unique+" | Consecutive repeats: "+r.repeats,"Maximum solve: "+r.max_ms+" ms",...r.frequency.map(f=>f.name+": "+f.appearances+" appearances, "+f.slots+" spots"),...r.failures.map(f=>"FAIL "+f.seed+": "+f.error)]);
+    }catch(e){results.textContent=e.message;results.className="quality-results quality-warning";}
+    finally{run.disabled=false;count.disabled=false;seed.disabled=false;}
+  }),"primary");
+  root.append(run,results);
+}
+function showBulk(){
+  if(state.busy)return;
+  const root=reportDialog("Check saved level library");
+  root.append(node("p","help","Validate registered levels across all categories, including disabled levels. Optionally check unregistered draft JSON files. Unsaved edits and Bin contents are excluded."));
+  const row=node("label","check"), drafts=node("input");drafts.type="checkbox";drafts.checked=true;row.append(drafts,document.createTextNode("Include unregistered drafts"));root.append(row);
+  const results=node("div","quality-results");
+  const run=button("Run library check",()=>busy(async()=>{
+    run.disabled=true;drafts.disabled=true;results.className="quality-results";results.textContent="Validating saved content with Godot…";
+    try{
+      const r=await api("/api/bulk-validate",{include_drafts:drafts.checked});
+      results.replaceChildren();qualitySummary(results,[["Checked",r.rows.length],["Clean",r.passed],["Warnings",r.warned],["Failed",r.failed]]);
+      for(const e of r.registry_errors)results.append(node("p","quality-warning","Registry: "+e));
+      if(r.registry_errors.length)results.append(node("p","quality-warning","Registry itself has errors."));
+      else results.append(node("p","quality-ok","Registry validation passed."));
+      for(const w of r.registry_warnings)results.append(node("p","help",w));
+      const list=node("div","report-list");
+      for(const groupName of [...new Set(r.rows.map(v=>v.category))]){
+        const groupRows=r.rows.filter(v=>v.category===groupName);
+        const group=node("details","panel-group");group.open=groupRows.some(v=>v.errors.length||v.warnings.length);
+        group.append(node("summary","",groupName+" · "+groupRows.length+" levels"));
+        const content=node("div","group-content");group.append(content);
+        for(const item of groupRows){
+          const card=node("div","report-row");
+          const head=node("div","report-row-head");
+          head.append(node("strong","",item.name||item.id||item.path),node("span",item.errors.length?"quality-warning":item.warnings.length?"quality-warning":"quality-ok",item.errors.length?"FAIL":item.warnings.length?"WARN":"PASS"));
+          card.append(head,node("p","help",item.status+" · "+item.path));
+          for(const e of item.errors)card.append(node("p","quality-warning",e));
+          for(const w of item.warnings)card.append(node("p","help",w));
+          if(item.openable){
+            const open=button("Open level",()=>{if(state.busy)return;$("qualityDialog").close();openLevel(item.path);});
+            card.append(open);
+          }
+          content.append(card);
+        }
+        list.append(group);
+      }
+      results.append(list);
+      setQualityText(["Library validation: "+r.rows.length+" levels",r.passed+" pass | "+r.warned+" warnings | "+r.failed+" failed",...r.registry_errors.map(e=>"Registry FAIL: "+e),...r.registry_warnings,...r.rows.flatMap(v=>[v.category+" / "+(v.name||v.id||v.path)+" — "+(v.errors.length?"FAIL":v.warnings.length?"WARN":"PASS"),...v.errors,...v.warnings])]);
+    }catch(e){results.textContent=e.message;results.className="quality-results quality-warning";}
+    finally{run.disabled=false;drafts.disabled=false;}
+  }),"primary");
+  root.append(run,results);
+}
+$("bulkValidate").onclick=showBulk;
+$("closeQuality").onclick=()=>{if(!state.busy)$("qualityDialog").close();};
+$("qualityDialog").addEventListener("cancel",e=>{if(state.busy)e.preventDefault();});
+$("copyQuality").onclick=async()=>{try{await navigator.clipboard.writeText(qualityText);status("Quality report copied.","good");$("copyQuality").textContent="Copied";}catch(e){status("Could not copy report: "+e.message,"error");}};
 function assetCard(path,kind){
   const b=button("",()=>kind==="background"?setBackground(path):addObject(path),"asset");
   b.title=path;b.disabled=state.mode==="preview"||state.busy;
@@ -355,7 +525,7 @@ function openLevel(path){
 }
 function refreshButtons(){
   const has=!!state.data,preview=state.mode==="preview", b=state.busy;
-  for(const id of ["newLevel","refresh"])$(id).disabled=b||!state.boot;
+  for(const id of ["newLevel","refresh","bulkValidate"])$(id).disabled=b||!state.boot;
   for(const id of ["duplicateLevel","validate","save"])$(id).disabled=!has||preview||b;
   const registered=registeredCategory();
   $("register").textContent=registered?"Move level":"Register";
@@ -363,12 +533,14 @@ function refreshButtons(){
   $("register").title=dirty()?"Save changes first":registered?"Move the saved level to another category":"Register the saved level";
   $("orientation").disabled=b||!has;
   $("undo").disabled=!state.undo.length||preview||b;$("redo").disabled=!state.redo.length||preview||b;
+  for(const action of ["undo","redo"]){const button=$(action),items=state[action];button.textContent=(action==="undo"?"Undo":"Redo")+(items.length?" ("+items.length+")":"");button.title=items.length?(action==="undo"?"Undo: ":"Redo: ")+items.at(-1).label:action==="undo"?"Undo (Cmd/Ctrl+Z)":"Redo";} 
+  $("overlapLabel").hidden=preview;$("showOverlap").disabled=!has||b;$("closeQuality").disabled=b;
   $("previewMode").disabled=!has||b;$("editMode").disabled=!has||b;
   $("previewMode").classList.toggle("active",preview);$("editMode").classList.toggle("active",!preview);
   $("resetPreview").hidden=!preview;$("shufflePreview").hidden=!preview||!state.data?.randomization?.enabled;$("shufflePreview").disabled=b;$("hitboxesLabel").hidden=preview;
   $("sceneName").textContent=state.data?.name||"Untitled level";$("dirty").textContent=dirty()?"Unsaved":state.path?"Saved":"";
 }
-function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderInspector();renderAssets();draw();}
+function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderInspector();renderQuality();renderAssets();draw();}
 function requestFit(){fitPending=true;draw();}
 function viewportSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
 function fitScene(){
@@ -429,6 +601,19 @@ function draw(){
       }
       ctx.restore();
     }
+    if(!preview&&$("showOverlap").checked){
+      const spots=Quality.entries(data,state.qualityAlternates,spriteSize), conflicts=Quality.conflicts(spots);
+      const baseFlag=conflicts.baseFlagged;
+      for(const entry of spots){
+        const r=entry.rect,off=Quality.outside(r,s),flag=conflicts.flagged.has(entry.id+":"+entry.slot);
+        if(!off&&!flag)continue;
+        const urgent=off||(!entry.slot&&baseFlag.has(entry.id));
+        ctx.lineWidth=2.5/view.scale;ctx.strokeStyle=urgent?"#b74736":"#b77d26";
+        ctx.fillStyle=urgent?"#d964452a":"#e8ac4325";
+        ctx.setLineDash(entry.slot?[6/view.scale,4/view.scale]:[]);
+        ctx.fillRect(r.left,r.top,r.width,r.height);ctx.strokeRect(r.left,r.top,r.width,r.height);ctx.setLineDash([]);
+      }
+    }
     ctx.restore();
     const t=selected();
     if(!preview&&t){
@@ -451,8 +636,8 @@ function draw(){
       ctx.restore();
     }
     ctx.restore();
-    $("canvasNotice").hidden=!(state.polygon||preview||state.placing);
-    $("canvasNotice").textContent=state.placing?"Click a safe hiding spot • Cancel in inspector":state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
+    $("canvasNotice").hidden=!(state.polygon||preview||state.placing||state.duplicating);
+    $("canvasNotice").textContent=state.duplicating?"Click a clear spot for the duplicate • Escape cancels":state.placing?"Click a safe hiding spot • Cancel in inspector":state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
   });
 }
 function local(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
@@ -479,18 +664,19 @@ canvas.addEventListener("pointerdown",e=>{
     else status("Preview: no exact hit.");
     return;
   }
+  if(t&&state.duplicating===t.id){if(inside(p))duplicateHere(t,p);return;}
   if(t&&state.placing===t.id){if(inside(p))modify(()=>{(t.placements??=[]).push({position:{x:p.x/state.data.scene_size.width,y:p.y/state.data.scene_size.height},scale:1,rotation_degrees:0});state.placing=null;});return;}
   if(t&&state.polygon){if(inside(p)){const c=G.center(t,state.data.scene_size);state.polygon.push({x:G.round(p.x-c.x),y:G.round(p.y-c.y)});draw();}return;}
   if(t){
     const c=G.center(t,state.data.scene_size);
     const handle=handles(t).find(h=>Math.hypot(p.x-c.x-h.x,p.y-c.y-h.y)*view.scale<=12);
-    if(handle){canvas.setPointerCapture(e.pointerId);drag={type:state.hitEdit?"shape":"resize",before:snapshot(),t,c,handle,original:G.clone(t),start:p};state.point=handle.index??-1;return;}
+    if(handle){canvas.setPointerCapture(e.pointerId);drag={type:state.hitEdit?"shape":"resize",before:snapshot(state.hitEdit?"Adjust hitbox":"Resize target"),t,c,handle,original:G.clone(t),start:p};state.point=handle.index??-1;return;}
   }
   if(!inside(p))return;
   const target=visualHit(p);
   if(!target){selectTarget(null);return;}
   if(state.selected!==target.id){state.selected=target.id;state.point=-1;state.hitEdit=false;renderAll();}
-  const c=G.center(target,state.data.scene_size);canvas.setPointerCapture(e.pointerId);drag={type:"move",before:snapshot(),t:target,offset:{x:p.x-c.x,y:p.y-c.y}};
+  const c=G.center(target,state.data.scene_size);canvas.setPointerCapture(e.pointerId);drag={type:"move",before:snapshot("Move "+target.name),t:target,offset:{x:p.x-c.x,y:p.y-c.y}};
 });
 canvas.addEventListener("pointermove",e=>{
   if(!state.data)return;
@@ -529,17 +715,17 @@ function mode(value,shuffle=false){
   if(value==="preview"&&state.data?.randomization?.enabled){
     return busy(async()=>{
       const result=await api("/api/preview",{data:state.data,previous:shuffle?state.previewLayout:{}});
-      state.previewData=result.data;state.previewLayout=result.layout;state.mode="preview";state.placing=null;state.polygon=null;state.found.clear();
+      state.previewData=result.data;state.previewLayout=result.layout;state.mode="preview";state.placing=null;state.duplicating=null;state.polygon=null;state.found.clear();
       status("Randomized preview · "+result.data.targets.length+" objects. No progress or rewards saved.","good");
     });
   }
-  state.mode=value;state.previewData=null;state.previewLayout={};state.placing=null;state.polygon=null;state.found.clear();renderAll();
+  state.mode=value;state.previewData=null;state.previewLayout={};state.placing=null;state.duplicating=null;state.polygon=null;state.found.clear();renderAll();
   status(value==="preview"?"Tap objects to test exact hitboxes. Preview does not change progress or rewards.":"Editing level.");
 }
 $("editMode").onclick=()=>mode("edit");$("previewMode").onclick=()=>mode("preview");
 $("shufflePreview").onclick=()=>mode("preview",true);
 $("resetPreview").onclick=()=>{state.found.clear();renderAll();status("Preview reset.");};
-$("showHitboxes").onchange=draw;$("fit").onclick=requestFit;
+$("showHitboxes").onchange=draw;$("showOverlap").onchange=draw;$("fit").onclick=requestFit;
 $("orientation").onchange=()=>{
   if(drag)endDrag(true);
   state.orientation=EditorModel.orientation($("orientation").value);
@@ -677,11 +863,17 @@ $("confirmBin").onclick=()=>busy(async()=>{
 });
 window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("keydown",e=>{
-  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open)return;
+  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open||$("qualityDialog").open)return;
   if(e.code==="Space"&&document.activeElement?.tagName!=="BUTTON"){e.preventDefault();space=true;}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();history(e.shiftKey?"redo":"undo",e.shiftKey?"undo":"redo");}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();history("redo","undo");}
-  if(e.key==="Escape"){if(drag)endDrag(true);else if(state.polygon){state.polygon=null;renderAll();}}
+  if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="d"&&selected()){e.preventDefault();beginDuplicate();}
+  if(e.key==="Escape"){if(drag)endDrag(true);else if(state.polygon||state.placing||state.duplicating){state.polygon=null;state.placing=null;state.duplicating=null;renderAll();status("Placement/edit cancelled.");}}
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&document.activeElement===canvas&&selected()&&state.mode==="edit"&&!state.placing&&!state.duplicating&&!state.polygon&&!state.busy){
+    e.preventDefault();const t=selected(),p=G.center(t,state.data.scene_size),step=e.shiftKey?10:1;
+    if(e.key==="ArrowUp")p.y-=step;if(e.key==="ArrowDown")p.y+=step;if(e.key==="ArrowLeft")p.x-=step;if(e.key==="ArrowRight")p.x+=step;
+    modify(()=>t.position=G.position(p,state.data.scene_size),"Nudge "+t.name);
+  }
   if(e.key==="Delete"||e.key==="Backspace"){if(state.mode==="edit"){e.preventDefault();const t=selected();if(state.hitEdit&&t?.hitbox.type==="polygon"&&state.point>=0){if(t.hitbox.points.length>3)modify(()=>{t.hitbox.points.splice(state.point,1);state.point=-1;});}else deleteTarget();}}
 });
 window.addEventListener("keyup",e=>{if(e.code==="Space")space=false;});window.addEventListener("blur",()=>space=false);

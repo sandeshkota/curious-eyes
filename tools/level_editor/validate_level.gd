@@ -34,9 +34,90 @@ func _initialize() -> void:
 						quit()
 						return
 					errors.append("Could not generate a safe arrangement")
+			elif args[0] == "stress":
+				var data: Variant = parser.data["data"]
+				errors = Validator.validate_level(data)
+				if errors.is_empty():
+					if not REPLAY.enabled(data):
+						errors.append("Replay randomization is disabled")
+					else:
+						print("CE_EDITOR_RESULT " + JSON.stringify(_stress(data, int(parser.data["trials"]), int(parser.data["seed"]))))
+						quit()
+						return
+			elif args[0] == "bulk":
+				print("CE_EDITOR_RESULT " + JSON.stringify(_bulk(parser.data)))
+				quit()
+				return
 			elif args[0] == "registry":
 				errors = Validator.validate_registry(parser.data)
 			else:
 				errors.append("Unknown validation mode")
 	print("CE_EDITOR_VALIDATION " + JSON.stringify(Array(errors)))
 	quit(0 if errors.is_empty() else 1)
+
+# No runtime changes: call the same solver and validator used by the game.
+func _stress(data: Dictionary, trials: int, seed_value: int) -> Dictionary:
+	var previous := {}
+	var signatures := {}
+	var frequency := {}
+	var used_slots := {}
+	var failures := []
+	var repeats := 0
+	var valid := 0
+	var max_us := 0
+	for t in data["targets"]:
+		frequency[t["id"]] = 0
+		used_slots[t["id"]] = {}
+	for i in range(clampi(trials, 1, 200)):
+		var current_seed := seed_value + i
+		var start := Time.get_ticks_usec()
+		var layout: Dictionary = REPLAY.generate(data, current_seed, previous)
+		max_us = maxi(max_us, Time.get_ticks_usec() - start)
+		if layout.is_empty() or not REPLAY.valid_layout(data, layout):
+			failures.append({"seed": current_seed, "error": "No valid non-overlapping layout returned"})
+			continue
+		valid += 1
+		if not previous.is_empty() and previous == layout:
+			repeats += 1
+		# Canonical ordering makes layout signature independent of key insertion.
+		signatures[JSON.stringify(layout, "", true)] = true
+		for id in layout:
+			frequency[id] += 1
+			used_slots[id][layout[id]] = true
+		previous = layout
+	var report := []
+	for t in data["targets"]:
+		report.append({"id": t["id"], "name": t["name"], "appearances": frequency[t["id"]], "slots": used_slots[t["id"]].size()})
+	return {"trials": trials, "valid": valid, "unique": signatures.size(), "repeats": repeats,
+		"max_ms": snappedf(float(max_us) / 1000.0, 0.01), "failures": failures, "frequency": report}
+
+
+func _bulk(request: Dictionary) -> Dictionary:
+	var registry_errors := Validator.validate_registry(request["registry"])
+	var items := []
+	for item in request["items"]:
+		var data: Dictionary = item["data"]
+		var errors := Validator.validate_level(data, str(item["expected_id"]))
+		var warnings := PackedStringArray()
+		if errors.is_empty():
+			# Original arrangements can be authored to overlap on static scenes.
+			# Flag conservatively, never change the established gameplay rules.
+			var size := Vector2(data["scene_size"]["width"], data["scene_size"]["height"])
+			var scene := Rect2(Vector2.ZERO, size)
+			var rects: Array[Rect2] = []
+			var outside_count := 0
+			var overlap_count := 0
+			for t in data["targets"]:
+				var box: Rect2 = REPLAY.bounds(t, REPLAY.slot(t, 0), size)
+				if not scene.encloses(box):
+					outside_count += 1
+				for other in rects:
+					if box.intersects(other):
+						overlap_count += 1
+				rects.append(box)
+			if outside_count > 0:
+				warnings.append("%d original object(s) extend outside the scene." % outside_count)
+			if overlap_count > 0:
+				warnings.append("%d original slot overlap pair(s); review conservative bounds in the editor." % overlap_count)
+		items.append({"index": int(item["index"]), "errors": Array(errors), "warnings": Array(warnings)})
+	return {"registry_errors": Array(registry_errors), "items": items}

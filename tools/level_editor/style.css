@@ -44,3 +44,33 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .bin-row>strong,.bin-row>small{display:block;overflow-wrap:anywhere}
 #binStatus{white-space:pre-wrap;overflow-wrap:anywhere}
 #binDialog [hidden]{display:none!important}
+
+/* Step 74: compact quality statistics and read-only reports. */
+.quality-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:4px 0 10px}
+.quality-metric{border:1px solid var(--line);border-radius:8px;padding:9px;background:#f5f8f3;display:flex;flex-direction:column;gap:2px;min-width:0}
+.quality-metric strong{font-size:19px;font-variant-numeric:tabular-nums;line-height:1.25;overflow-wrap:anywhere}
+.quality-metric small{font-size:11px;color:var(--muted);line-height:1.25}
+.quality-flag{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #e6ebe4;padding:5px 0;font-size:12px;overflow-wrap:anywhere}
+.quality-warning{color:#a34731!important}
+.quality-ok{color:#356e4b;font-weight:650}
+.quality-actions{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.quality-actions button{white-space:normal;text-align:left;font-size:12px}
+.quality-actions .check{white-space:normal}
+.quality-issues{display:flex;flex-direction:column;max-height:195px;overflow:auto;border:1px solid var(--line);border-radius:7px;margin-top:8px}
+.quality-issue{border:0;border-radius:0;border-bottom:1px solid var(--line);text-align:left;white-space:normal;overflow-wrap:anywhere;font-size:11px;padding:6px 7px}
+.quality-issue:last-child{border-bottom:0}
+.quality-dialog{width:min(720px,93vw);max-width:none;max-height:88dvh;overflow:auto;padding:20px}
+.quality-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-20px;padding:10px 0;background:white;z-index:2}
+.quality-dialog-heading h2{margin:0;font-size:19px}
+.quality-dialog .fields{margin:12px 0}
+.quality-dialog .fields label{margin-top:0}
+.quality-results{margin-top:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.quality-results .report-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.report-list{white-space:normal}
+.report-row{padding:10px 3px;border-bottom:1px solid var(--line)}
+.report-row:last-child{border-bottom:0}
+.report-row-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.report-row-head span{font-size:12px;font-weight:750}
+.report-row p{margin:5px 0;font-size:12px;overflow-wrap:anywhere}
+.report-row button{font-size:12px;padding:4px 8px}
+@media(max-width:500px){.quality-results .report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

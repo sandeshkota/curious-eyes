@@ -24,7 +24,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 MARKER = "CE_EDITOR_VALIDATION "
 MAX_BODY = 4 * 1024 * 1024
-STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/style.css": "style.css"}
+STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/style.css": "style.css"}
 
 
 class Problem(Exception):
@@ -190,6 +190,13 @@ class Project:
             raise Problem("Godot not found. Set godot_executable in editor_config.json or GODOT_BIN.", 503)
         return exe
 
+    def quality_limit(self, key, default, maximum):
+        quality = self.config.get("quality", {})
+        value = quality.get(key, default) if isinstance(quality, dict) else default
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 1 <= value <= maximum:
+            return default
+        return int(value)
+
     def godot_validate(self, kind, data):
         exe = self.godot_executable()
         try:
@@ -198,23 +205,27 @@ class Project:
                 candidate.write_bytes(encode(data))
                 result = subprocess.run([exe, "--headless", "--path", str(self.root), "--script",
                                          str(EDITOR / "validate_level.gd"), "--", kind, str(candidate)],
-                                        capture_output=True, text=True, timeout=self.config.get("validation_timeout_seconds", 30))
+                                        capture_output=True, text=True, timeout=(self.quality_limit("stress_timeout_seconds", 90, 300) if kind == "stress" else self.quality_limit("bulk_timeout_seconds", 120, 600) if kind == "bulk" else self.config.get("validation_timeout_seconds", 30)))
         except (OSError, subprocess.TimeoutExpired) as e:
             raise Problem("Godot validation could not run: " + str(e), 503) from e
+        if "SCRIPT ERROR:" in result.stderr:
+            raise Problem("Godot validation could not finish. Check the editor/game scripts.", 503, [result.stderr[-3000:]])
         for line in reversed(result.stdout.splitlines()):
+            if kind in {"stress", "bulk"} and line.startswith("CE_EDITOR_RESULT ") and result.returncode == 0:
+                return parse(line[len("CE_EDITOR_RESULT "):])
             if kind == "preview" and line.startswith("CE_EDITOR_PREVIEW ") and result.returncode == 0 and "SCRIPT ERROR:" not in result.stderr:
                 return parse(line[len("CE_EDITOR_PREVIEW "):])
             if line.startswith(MARKER):
                 errors = parse(line[len(MARKER):])
                 if not errors and (result.returncode != 0 or "SCRIPT ERROR:" in result.stderr):
                     break
-                if kind == "preview":
-                    raise Problem("Preview validation failed", 422, errors)
+                if kind in {"preview", "stress", "bulk"}:
+                    raise Problem(kind.capitalize() + " validation failed", 422, errors)
                 return errors
         raise Problem("Godot validation failed to start or finish. Import the project in Godot first.", 503,
                       [result.stderr[-3000:] or result.stdout[-3000:]])
 
-    def verify_level(self, data):
+    def verify_level_paths(self, data):
         if not isinstance(data, dict) or not isinstance(data.get("id"), str) or not ID.fullmatch(data["id"]):
             raise Problem("Level ID must contain only letters, digits, underscores or hyphens (1–100 characters).")
         # Restrict all asset paths accepted over the editor API.
@@ -224,9 +235,14 @@ class Project:
             for target in data["targets"]:
                 if isinstance(target, dict) and isinstance(target.get("sprite"), dict):
                     self.asset_path(target["sprite"].get("path"), "object")
+    def verify_level(self, data):
+        self.verify_level_paths(data)
         errors = self.validator("level", data)
         if errors:
             raise Problem("Level validation failed", 422, errors)
+        return {"ok": True, "warnings": self.level_warnings(data)}
+
+    def level_warnings(self, data):
         config = data.get("randomization", {})
         count = int(config.get("target_count", len(data["targets"]))) if config.get("enabled") else len(data["targets"])
         profile = self.difficulty_profiles().get(str(data.get("difficulty", "")).strip().lower(), {})
@@ -239,7 +255,96 @@ class Project:
                 warning = f"Recommended {int(low)}–{int(high)} targets for this profile; currently {count}."
         elif count != self.config["expected_target_count"]:
             warning = f"Expected {self.config['expected_target_count']} targets; currently {count}."
-        return {"ok": True, "warnings": (["No background selected."] if not data.get("background") else []) + ([warning] if warning else [])}
+        return (["No background selected."] if not data.get("background") else []) + ([warning] if warning else [])
+
+    def stress(self, request):
+        data = request.get("data")
+        self.verify_level_paths(data)
+        trials, seed = request.get("trials"), request.get("seed")
+        maximum = self.quality_limit("stress_max_trials", 100, 200)
+        if type(trials) is not int or not 1 <= trials <= maximum:
+            raise Problem(f"Trials must be a whole number from 1 to {maximum}.")
+        if type(seed) is not int or not 0 <= seed <= 2147483647:
+            raise Problem("Seed must be an integer from 0 to 2147483647.")
+        if not isinstance(data.get("randomization"), dict) or data["randomization"].get("enabled") is not True:
+            raise Problem("Enable replay randomization before stress testing.")
+        return self.validator("stress", {"data": data, "trials": trials, "seed": seed})
+
+    def bulk_validate(self, request):
+        include_drafts = request.get("include_drafts", True)
+        if type(include_drafts) is not bool:
+            raise Problem("include_drafts must be a boolean.")
+        # Snapshot saved files under the editor's lock; never write any content.
+        with self.lock:
+            registry = self.registry_data()["data"]
+            rows, items, registered, registry_warnings = [], [], set(), []
+            categories = registry.get("categories", []) if isinstance(registry, dict) else []
+            if not isinstance(categories, list):
+                categories = []
+
+            def add_row(path, category, expected, status):
+                row = {"path": str(path), "category": category, "id": str(expected or ""), "name": "",
+                       "status": status, "errors": [], "warnings": [], "openable": False}
+                rows.append(row)
+                try:
+                    level = self.read(path)["data"]
+                    if isinstance(level, dict):
+                        row["name"] = str(level.get("name", ""))
+                        row["id"] = str(level.get("id", expected or ""))
+                    self.verify_level_paths(level)
+                    row["openable"] = True
+                    items.append({"index": len(rows)-1, "expected_id": expected if isinstance(expected, str) else "", "data": level})
+                except (Problem, ValueError, OSError, TypeError) as error:
+                    row["errors"].append(str(error))
+                    if isinstance(error, Problem):
+                        row["errors"].extend(error.errors)
+
+            for category in categories:
+                if not isinstance(category, dict):
+                    continue
+                name = str(category.get("name") or category.get("id") or "Unnamed category")
+                levels = category.get("levels")
+                if not isinstance(levels, list):
+                    continue
+                if not levels:
+                    registry_warnings.append(f"{name}: no registered levels.")
+                for entry in levels:
+                    if not isinstance(entry, dict):
+                        continue
+                    path = entry.get("path")
+                    if isinstance(path, str):
+                        registered.add(path)
+                    enabled = category.get("enabled", True) is True and entry.get("enabled", True) is True
+                    add_row(path, name, entry.get("id"), "Enabled" if enabled else "Disabled")
+            if include_drafts:
+                for path in sorted(self.levels.rglob("*.json")):
+                    if path == self.registry or not path.is_file() or not path.resolve().is_relative_to(self.levels):
+                        continue
+                    relative = "res://" + path.relative_to(self.root).as_posix()
+                    if relative not in registered:
+                        add_row(relative, "Unregistered", "", "Draft")
+            response = self.validator("bulk", {"registry": registry, "items": items})
+            if not isinstance(response, dict) or not isinstance(response.get("items"), list):
+                raise Problem("Bulk validation returned an invalid response.", 503)
+            by_index = {entry["index"]: entry["data"] for entry in items}
+            # Godot's JSON parser may expose whole numbers as floats.
+            if any(not isinstance(v, dict) or isinstance(v.get("index"), bool)
+                   or not isinstance(v.get("index"), (int, float)) or v["index"] not in by_index
+                   or not isinstance(v.get("errors"), list) for v in response["items"]):
+                raise Problem("Bulk validation returned an invalid row.", 503)
+            if sorted(v["index"] for v in response["items"]) != sorted(by_index):
+                raise Problem("Bulk validation did not return every checked level.", 503)
+            for item in response["items"]:
+                row = rows[int(item["index"])]
+                row["errors"].extend(item["errors"])
+                if not row["errors"]:
+                    data = by_index[item["index"]]
+                    row["warnings"].extend(self.level_warnings(data))
+                    row["warnings"].extend(item.get("warnings", []))
+            return {"registry_errors": response["registry_errors"], "registry_warnings": registry_warnings,
+                    "rows": rows, "passed": sum(not r["errors"] and not r["warnings"] for r in rows),
+                    "warned": sum(not r["errors"] and bool(r["warnings"]) for r in rows),
+                    "failed": sum(bool(r["errors"]) for r in rows)}
 
     def save(self, request):
         with self.lock:
@@ -651,6 +756,10 @@ class Handler(BaseHTTPRequestHandler):
                 elif url.path == "/api/preview":
                     p.verify_level(body.get("data"))
                     self.respond(p.godot_validate("preview", {"data": body["data"], "previous": body.get("previous", {})}))
+                elif url.path == "/api/stress":
+                    self.respond(p.stress(body))
+                elif url.path == "/api/bulk-validate":
+                    self.respond(p.bulk_validate(body))
                 elif url.path == "/api/save":
                     self.respond(p.save(body))
                 elif url.path == "/api/register":
