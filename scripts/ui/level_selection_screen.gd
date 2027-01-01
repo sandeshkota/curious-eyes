@@ -22,6 +22,10 @@ var preview_scheduler: Node
 
 
 func _ready() -> void:
+	var mode_selector = preload("res://scripts/ui/mode_selector.gd").new()
+	$MainMargin/MainLayout.add_child(mode_selector)
+	$MainMargin/MainLayout.move_child(mode_selector, $MainMargin/MainLayout/LevelScroll.get_index())
+	mode_selector.mode_changed.connect(populate_levels)
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)
@@ -102,7 +106,7 @@ func populate_levels() -> void:
 			var session: Dictionary = metadata["session"]
 			if not session.is_empty():
 				card.set_unfinished(session["found"].size(), int(metadata["target_count"]))
-		card.set_progress(not bool(unlocked.get(level_id, false)), ProgressManager.is_completed(level_id))
+		card.set_progress(not bool(unlocked.get(level_id, false)), ProgressManager.mode_completed(level_id, SettingsManager.gameplay_mode))
 		card.level_selected.connect(_on_level_selected)
 		level_list.add_child(card)
 

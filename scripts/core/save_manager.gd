@@ -2,6 +2,7 @@ extends Node
 
 # A validated snapshot, with a previous-generation backup.
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
+const MODES = preload("res://resources/gameplay_modes.tres")
 var save_path: String = "user://progress_v1.json"
 var last_error: String = ""
 var recovered_backup: bool = false
@@ -31,6 +32,7 @@ func _read(path: String) -> Variant:
 	data["earned_worlds"] = _valid_reward_ids(data.get("earned_worlds", []))
 	data["earned_badges"] = _valid_reward_ids(data.get("earned_badges", []))
 	data["unfinished"] = SESSION_CODEC.normalize(data.get("unfinished", {}))
+	data["mode_results"] = _valid_mode_results(data.get("mode_results", {}))
 	return data
 
 
@@ -58,9 +60,9 @@ func load_progress() -> Dictionary:
 	if FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak"):
 		last_error = "Progress file invalid; starting with empty progress."
 		push_warning(last_error)
-	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}}
+	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}}
 
-func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], sessions: Dictionary = {}) -> bool:
+func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], sessions: Dictionary = {}, mode_results: Dictionary = {}) -> bool:
 	last_error = ""
 	var temp := save_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
@@ -71,7 +73,8 @@ func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], ses
 		"completed": ids,
 		"earned_worlds": _valid_reward_ids(world_ids),
 		"earned_badges": _valid_reward_ids(badge_ids),
-		"unfinished": SESSION_CODEC.normalize(sessions)
+		"unfinished": SESSION_CODEC.normalize(sessions),
+		"mode_results": _valid_mode_results(mode_results)
 	}))
 	file.flush()
 	var error := file.get_error()
@@ -96,7 +99,7 @@ func _fail(message: String) -> bool:
 # generation must be empty too, so old progress cannot be recovered later.
 func reset_progress() -> bool:
 	last_error = ""
-	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}})
+	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}})
 	var primary_stage := save_path + ".reset.tmp"
 	var backup_stage := save_path + ".reset.bak.tmp"
 	var backup_path := save_path + ".bak"
@@ -141,3 +144,22 @@ func _cleanup_reset_stages(paths: Array) -> void:
 	for path in paths:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
+
+func _valid_mode_results(value: Variant) -> Dictionary:
+	var result := {}
+	if not value is Dictionary:
+		return result
+	for mode in value:
+		var data: Variant = value[mode]
+		if not MODES.valid_mode(mode) or not data is Dictionary or not data.get("levels") is Dictionary:
+			continue
+		var levels := {}
+		for id in data["levels"]:
+			var row: Variant = data["levels"][id]
+			if not id is String or id.is_empty() or not row is Dictionary:
+				continue
+			if not SESSION_CODEC.number(row.get("wins"), 1, 1000000000, true) or not SESSION_CODEC.number(row.get("best_elapsed"), 0, 1.0e12) or not SESSION_CODEC.number(row.get("best_misses"), 0, 1000000000, true):
+				continue
+			levels[id] = row.duplicate()
+		result[mode] = {"levels": levels, "badge_earned": data.get("badge_earned", false) == true}
+	return result

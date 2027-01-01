@@ -20,6 +20,8 @@ const CHECKMARK = preload("res://assets/ui/icons/checkmark.svg")
 var summary_values: Dictionary = {}
 var world_cards: Dictionary = {}
 var achievement_cards: Dictionary = {}
+const MODES = preload("res://resources/gameplay_modes.tres")
+var mode_list: VBoxContainer
 var _single_star: AtlasTexture
 
 
@@ -36,6 +38,9 @@ func _ready() -> void:
 	_single_star.region = Rect2(0, 0, 80, 80)
 	# Layout is driven by available width, not by the device's name.
 	scroll.resized.connect(_fit_columns)
+	mode_list = VBoxContainer.new()
+	mode_list.name = "ModeAchievements"
+	achievement_list.get_parent().add_child(mode_list)
 	ProgressManager.progress_changed.connect(refresh)
 	refresh()
 	_fit_columns()
@@ -95,6 +100,22 @@ func refresh() -> void:
 		achievement_list.add_child(card["panel"])
 		achievement_cards[str(row["id"])] = card
 
+	_clear_children(mode_list)
+	mode_list.add_child(_label("Game modes", 40, UI_STYLE.TEXT_PRIMARY))
+	for id in MODES.IDS:
+		var rules: Dictionary = MODES.rules(id)
+		var data: Dictionary = ProgressManager.mode_results.get(id, {})
+		var progress: int = data.get("levels", {}).size()
+		var goal: int = rules["achievement_goal"]
+		var earned: bool = data.get("badge_earned", false)
+		if not rules["enabled"] and not earned:
+			continue
+		if goal <= 0 and progress == 0:
+			continue
+		var description := "%d distinct levels completed" % progress
+		var state := "Master badge earned!" if earned else ("%d/%d for Master badge" % [mini(progress, goal), goal] if goal > 0 else "Played")
+		var card := _make_card(str(rules["label"]), description, state, progress, maxi(1, goal), earned, CHECKMARK, Color("#F4DFAA"))
+		mode_list.add_child(card["panel"])
 	# Preserve the user's position when live data is refreshed.
 	scroll.set_deferred("scroll_vertical", previous_scroll)
 	UI_STYLE.apply_theme(self)

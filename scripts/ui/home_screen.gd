@@ -42,6 +42,8 @@ const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 @onready var tagline: Label = \
 	$CenterContainer/MainContent/TitleContainer/Tagline
 
+const MODE_SELECTOR = preload("res://scripts/ui/mode_selector.gd")
+var mode_selector: VBoxContainer
 var _is_starting_game: bool = false
 
 
@@ -50,6 +52,10 @@ func _ready() -> void:
 	METRICS.home_ready.call_deferred()
 
 	_configure_buttons()
+	mode_selector = MODE_SELECTOR.new()
+	play_button.get_parent().add_child(mode_selector)
+	play_button.get_parent().move_child(mode_selector, 0)
+	mode_selector.mode_changed.connect(func(): play_button.text = _play_label())
 
 	_configure_footer()
 

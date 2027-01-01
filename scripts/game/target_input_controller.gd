@@ -241,12 +241,14 @@ func _consume() -> void:
 	get_viewport().set_input_as_handled()
 
 
+var allowed_target_id: String = ""
+
 func _resolve_tap(tap_position: Vector2, is_touch: bool) -> void:
 	var target = _find_exact_target(tap_position)
 	if target == null and adaptive_touch_enabled and (is_touch or enable_mouse_tolerance):
 		target = _find_adaptive_target(tap_position)
 	var selected_id: String = ""
-	if target != null:
+	if target != null and (not target.has_method("can_discover") or target.can_discover()) and (allowed_target_id.is_empty() or target.object_id == allowed_target_id):
 		selected_id = str(target.object_id)
 		target.find_object()
 	tap_processed.emit(tap_position, selected_id)

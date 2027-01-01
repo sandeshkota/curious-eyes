@@ -17,6 +17,10 @@ const CATEGORY_CARD_SCENE = preload("res://scenes/components/category_card.tscn"
 
 
 func _ready() -> void:
+	var mode_selector = preload("res://scripts/ui/mode_selector.gd").new()
+	$MainMargin/MainLayout.add_child(mode_selector)
+	$MainMargin/MainLayout.move_child(mode_selector, $MainMargin/MainLayout/CategoryScroll.get_index())
+	mode_selector.mode_changed.connect(populate_categories)
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)
@@ -50,7 +54,7 @@ func populate_categories() -> void:
 		var card = CATEGORY_CARD_SCENE.instantiate()
 		card._inline = true
 		card.preview_scheduler = preview_scheduler
-		card.completed_count = ProgressManager.completed_count(category_id)
+		card.completed_count = ProgressManager.mode_completed_count(category_id, SettingsManager.gameplay_mode)
 		card.trophy_earned = ProgressManager.has_world_trophy(category_id)
 		card.configure(category, level_count)
 		card.category_selected.connect(_on_category_selected)

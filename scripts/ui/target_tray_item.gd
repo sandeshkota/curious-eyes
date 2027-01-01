@@ -146,3 +146,62 @@ func apply_comfort(large: bool, clearer: bool, icon_size: int, font_size: int) -
 		add_theme_stylebox_override("panel", style)
 	else:
 		add_theme_stylebox_override("panel", _base_panel)
+
+
+func configure_mode(mode: String, data: Dictionary) -> void:
+	if mode == "word":
+		object_icon.hide()
+		# Keep the checkmark in its existing slot, with a readable centred word.
+		object_name.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		object_name.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		icon_container.custom_minimum_size.y = 64
+	elif mode == "silhouette":
+		object_name.hide()
+		accessibility_name = "Silhouette clue"
+		var material_mask := ShaderMaterial.new()
+		material_mask.shader = preload("res://resources/silhouette.gdshader")
+		# The clue card retains a light surface even in dark mode.
+		var panel := StyleBoxFlat.new()
+		panel.bg_color = Color("#F1EEE5")
+		panel.set_corner_radius_all(18)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			panel.set_content_margin(side, 12)
+		_base_panel = panel
+		add_theme_stylebox_override("panel", panel)
+		object_icon.material = material_mask
+		if object_icon.texture == null:
+			object_icon.texture = _shape_texture(data.get("hitbox", {}))
+
+func _shape_texture(hitbox: Dictionary) -> ImageTexture:
+	var factory = preload("res://scripts/utils/hitbox_factory.gd")
+	var points := PackedVector2Array()
+	var kind := str(hitbox.get("type", "circle"))
+	if kind == "rectangle":
+		var shape = factory.create_shape(hitbox)
+		var half: Vector2 = shape.size / 2.0 if shape is RectangleShape2D else Vector2.ONE
+		points = PackedVector2Array([-half, Vector2(half.x, -half.y), half, Vector2(-half.x, half.y)])
+	elif kind == "circle":
+		for i in range(40):
+			points.append(Vector2.from_angle(TAU * i / 40.0))
+	else:
+		points = factory.create_polygon(hitbox)
+	if points.size() < 3:
+		points = PackedVector2Array([Vector2(-1,-1), Vector2(1,-1), Vector2(1,1), Vector2(-1,1)])
+	var bounds := Rect2(points[0], Vector2.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	var factor := 56.0 / maxf(0.001, maxf(bounds.size.x, bounds.size.y))
+	for i in range(points.size()):
+		points[i] = (points[i] - bounds.get_center()) * factor + Vector2(32, 32)
+	var img := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	for y in range(64):
+		for x in range(64):
+			if Geometry2D.is_point_in_polygon(Vector2(x + 0.5, y + 0.5), points):
+				img.set_pixel(x, y, Color.WHITE)
+	return ImageTexture.create_from_image(img)
+
+func refresh_silhouette_contrast() -> void:
+	if object_icon.material is ShaderMaterial:
+		var panel := get_theme_stylebox("panel") as StyleBoxFlat
+		var tint := Color("#E7E8DD") if panel != null and panel.bg_color.get_luminance() < 0.35 else Color("#263329")
+		object_icon.material.set_shader_parameter("silhouette_tint", tint)

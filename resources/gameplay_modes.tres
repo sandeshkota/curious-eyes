@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/gameplay_modes.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+profiles = {
+"classic": {"enabled": true, "label": "Classic", "description": "Find objects using picture clues.", "target_count": 0, "hint_limit": -1, "campaign_credit": true, "achievement_goal": 0},
+"timed": {"enabled": true, "label": "Time Challenge", "description": "Find every object before time runs out.", "time_limit_seconds": 120, "target_count": 0, "hint_limit": -1, "miss_penalty_seconds": 0, "miss_limit": 0, "campaign_credit": true, "achievement_goal": 3},
+"word": {"enabled": true, "label": "Word Hunt", "description": "Find objects by their names.", "target_count": 0, "hint_limit": -1, "campaign_credit": true, "achievement_goal": 3},
+"silhouette": {"enabled": true, "label": "Silhouette", "description": "Match the outline of each object.", "target_count": 0, "hint_limit": -1, "campaign_credit": true, "achievement_goal": 3},
+"memory": {"enabled": true, "label": "Memory", "description": "Remember the clues before they disappear.", "memory_seconds": 12, "target_count": 0, "hint_limit": -1, "campaign_credit": true, "achievement_goal": 3},
+"sequential": {"enabled": true, "label": "Sequential", "description": "Find the objects one at a time, in order.", "target_count": 0, "hint_limit": -1, "campaign_credit": true, "achievement_goal": 3}
+}

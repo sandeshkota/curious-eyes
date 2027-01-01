@@ -24,6 +24,8 @@ const TRAY_ITEM_SCENE = preload(
 @onready var tray_scroll: ScrollContainer = $TrayScroll
 
 var items: Dictionary = {}
+var gameplay_mode: String = "classic"
+var mode_message: Label
 var _base_minimum: Vector2
 var _large_clues: bool = false
 var _clearer_clues: bool = false
@@ -77,6 +79,7 @@ func clear_items() -> void:
 		child.queue_free()
 
 	items.clear()
+	mode_message = null
 
 	
 func apply_comfort(large: bool, clearer: bool, icon_size: int, font_size: int) -> void:
@@ -89,3 +92,33 @@ func apply_comfort(large: bool, clearer: bool, icon_size: int, font_size: int) -
 	for item in items.values():
 		if is_instance_valid(item):
 			item.apply_comfort(large, clearer, _icon_size, _font_size)
+
+func configure_mode(mode: String, targets: Array) -> void:
+	gameplay_mode = mode
+	for data in targets:
+		if items.has(data["id"]):
+			items[data["id"]].configure_mode(mode, data)
+	if mode == "memory":
+		mode_message = Label.new()
+		mode_message.text = "Clues hidden — trust your memory!"
+		mode_message.add_theme_font_size_override("font_size", 32)
+		mode_message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mode_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		mode_message.hide()
+		tray_items.add_child(mode_message)
+
+func update_mode_clues(next: String, memorizing: bool) -> void:
+	if gameplay_mode == "memory":
+		for item in items.values():
+			item.visible = memorizing
+		if is_instance_valid(mode_message):
+			mode_message.visible = not memorizing
+	elif gameplay_mode == "sequential":
+		for id in items:
+			items[id].visible = id == next
+		tray_scroll.set_deferred("scroll_horizontal", 0)
+
+func refresh_mode_contrast() -> void:
+	if gameplay_mode == "silhouette":
+		for item in items.values():
+			item.refresh_silhouette_contrast()

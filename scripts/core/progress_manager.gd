@@ -4,6 +4,8 @@ signal progress_changed
 const CONFIG = preload("res://resources/game_config.tres")
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
+const MODES = preload("res://resources/gameplay_modes.tres")
+var mode_results: Dictionary = {}
 var completed: Dictionary = {}
 var unfinished: Dictionary = {}
 # Rewards share the same atomic snapshot and backup as level progress.
@@ -22,12 +24,14 @@ func _ready() -> void:
 func reload_progress() -> void:
 	completed.clear()
 	unfinished.clear()
+	mode_results.clear()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
 	if bool(CONFIG.get("persistent_progress_enabled")):
 		var saved: Dictionary = SaveManager.load_progress()
 		unfinished = saved.get("unfinished", {}).duplicate(true)
+		mode_results = saved.get("mode_results", {}).duplicate(true)
 		for id in saved.get("completed", []):
 			completed[id] = true
 		for id in saved.get("earned_worlds", []):
@@ -90,7 +94,7 @@ func mark_completed(category_id: String, level_id: String) -> bool:
 
 # Atomic logical completion; the returned delta is unique to this call.
 # Replaying an already-completed level cannot farm stars, trophies or badges.
-func mark_completed_with_rewards(category_id: String, level_id: String) -> Dictionary:
+func mark_completed_with_rewards(category_id: String, level_id: String, gameplay_mode: String = "classic", stats: Dictionary = {}) -> Dictionary:
 	var result := {
 		"accepted": false,
 		"save_ok": false,
@@ -104,22 +108,35 @@ func mark_completed_with_rewards(category_id: String, level_id: String) -> Dicti
 		if entry.get("id") == level_id:
 			valid = true
 			break
-	if not valid:
+	if not valid or not MODES.valid_mode(gameplay_mode):
 		return result
 
 	result["accepted"] = true
-	if unfinished.erase(level_id):
+	if unfinished.erase(SESSION_CODEC.key(level_id, gameplay_mode)):
 		dirty = true
-	if not is_completed(level_id):
+	if MODES.rules(gameplay_mode)["campaign_credit"] and not is_completed(level_id):
 		completed[level_id] = true
 		dirty = true
 		result["new_level"] = true
 		result["stars_earned"] = REWARD_CATALOG.STARS_PER_LEVEL
 
+	if not stats.is_empty():
+		var data: Dictionary = mode_results.get(gameplay_mode, {"levels": {}, "badge_earned": false})
+		var levels: Dictionary = data["levels"]
+		var previous: Dictionary = levels.get(level_id, {})
+		var elapsed := maxf(0.0, float(stats.get("elapsed", 0)))
+		var misses := maxi(0, int(stats.get("misses", 0)))
+		levels[level_id] = {"wins": mini(1000000000, int(previous.get("wins", 0)) + 1), "best_elapsed": minf(elapsed, float(previous.get("best_elapsed", elapsed))), "best_misses": mini(misses, int(previous.get("best_misses", misses)))}
+		var goal: int = MODES.rules(gameplay_mode)["achievement_goal"]
+		if goal > 0 and levels.size() >= goal and not data["badge_earned"]:
+			data["badge_earned"] = true
+			result["mode_badge"] = MODES.rules(gameplay_mode)["label"] + " Master"
+		mode_results[gameplay_mode] = data
+		dirty = true
 	var delta := _reconcile_rewards()
 	result["worlds_earned"] = delta["worlds_earned"]
 	result["badges_earned"] = delta["badges_earned"]
-	if result["new_level"] or not delta["worlds_earned"].is_empty() or not delta["badges_earned"].is_empty():
+	if not stats.is_empty() or result["new_level"] or not delta["worlds_earned"].is_empty() or not delta["badges_earned"].is_empty():
 		progress_changed.emit()
 	result["save_ok"] = flush_progress() if bool(CONFIG.get("automatic_progress_save")) else true
 	return result
@@ -151,7 +168,7 @@ func flush_progress() -> bool:
 	# their original in-memory behavior and cannot write the real player save.
 	if OS.get_cmdline_args().has("--script") and (not _test_session_disk_writes or not SaveManager.save_path.begins_with("user://test_step7172_")):
 		return true
-	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished):
+	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished, mode_results):
 		dirty = false
 		return true
 	return false
@@ -238,12 +255,23 @@ func get_world_reward_rows() -> Array[Dictionary]:
 	return rows
 
 
+func mode_completed(level_id: String, mode: String) -> bool:
+	return is_completed(level_id) if mode == "classic" else mode_results.get(mode, {}).get("levels", {}).has(level_id)
+
+func mode_completed_count(category_id: String, mode: String) -> int:
+	var count := 0
+	for entry in LevelManager.get_levels(category_id, true):
+		if mode_completed(str(entry["id"]), mode):
+			count += 1
+	return count
+
 func next_adventure() -> Dictionary:
+	var mode: String = MODES.selected(SettingsManager.gameplay_mode)
 	for category in LevelManager.get_categories(true):
 		var cid := str(category.get("id", ""))
 		for entry in LevelManager.get_levels(cid, true):
 			var id := str(entry.get("id", ""))
-			if not is_completed(id) and is_unlocked(cid, id):
+			if not mode_completed(id, mode) and is_unlocked(cid, id):
 				return {"category_id": cid, "level_id": id}
 	return {}
 
@@ -268,6 +296,7 @@ func reset_progress() -> bool:
 		return false
 	completed.clear()
 	unfinished.clear()
+	mode_results.clear()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
@@ -279,17 +308,18 @@ func reset_progress() -> bool:
 # Unfinished sessions are stored with the same atomic progress generation.
 # Script-based regression tests use the normal in-memory behavior, never
 # the player's real save. Practice/standalone levels are excluded by gameplay.
-func session_for(level: Dictionary) -> Dictionary:
+func session_for(level: Dictionary, gameplay_mode: String = "classic") -> Dictionary:
 	if not bool(CONFIG.get("unfinished_sessions_enabled")):
 		return {}
-	return SESSION_CODEC.matching(unfinished, level)
+	return SESSION_CODEC.matching(unfinished, level, gameplay_mode)
 
 
 func record_session(level: Dictionary, snapshot: Dictionary) -> bool:
 	if not bool(CONFIG.get("unfinished_sessions_enabled")):
 		return true
-	var id := str(level.get("id", ""))
-	var checked: Dictionary = SESSION_CODEC.matching({id: snapshot}, level)
+	var mode := str(snapshot.get("gameplay_mode", "classic"))
+	var id := SESSION_CODEC.key(str(level.get("id", "")), mode)
+	var checked: Dictionary = SESSION_CODEC.matching({id: snapshot}, level, mode)
 	if checked.is_empty():
 		return false
 	unfinished[id] = checked
@@ -297,7 +327,8 @@ func record_session(level: Dictionary, snapshot: Dictionary) -> bool:
 	return flush_progress() if bool(CONFIG.get("automatic_progress_save")) else true
 
 
-func discard_session(id: String) -> bool:
+func discard_session(id: String, gameplay_mode: String = "classic") -> bool:
+	id = SESSION_CODEC.key(id, gameplay_mode)
 	if not unfinished.has(id):
 		return true
 	var previous: Dictionary = unfinished[id]
@@ -315,6 +346,7 @@ func discard_session(id: String) -> bool:
 # or exposing disabled/binned levels. An unchanged restored/moved level
 # retains its session because the canonical content is independent of category.
 func latest_unfinished() -> Dictionary:
+	var mode: String = MODES.selected(SettingsManager.gameplay_mode)
 	if not bool(CONFIG.get("unfinished_sessions_enabled")) or unfinished.is_empty():
 		return {}
 	var best := {}
@@ -323,7 +355,7 @@ func latest_unfinished() -> Dictionary:
 		var cid := str(category.get("id", ""))
 		for entry in LevelManager.get_levels(cid, true):
 			var id := str(entry.get("id", ""))
-			if not unfinished.has(id) or not is_unlocked(cid, id):
+			if not unfinished.has(SESSION_CODEC.key(id, mode)) or not is_unlocked(cid, id):
 				continue
 			# Parse only entries that have saved sessions, without noisy errors
 			# for missing/binned or modified level files.
@@ -333,7 +365,7 @@ func latest_unfinished() -> Dictionary:
 			var level: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 			if not level is Dictionary or level.get("id") != id:
 				continue
-			var row := session_for(level)
+			var row := session_for(level, mode)
 			if not row.is_empty() and float(row["updated"]) > newest:
 				newest = float(row["updated"])
 				best = {"category_id": cid, "level_id": id}

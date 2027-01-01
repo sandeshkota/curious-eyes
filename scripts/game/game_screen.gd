@@ -23,6 +23,13 @@ var decoration_foreground: Node2D
 var _source_level: Dictionary = {}
 var session_layout: Dictionary = {}
 var session_mode: String = "original"
+const MODES = preload("res://resources/gameplay_modes.tres")
+var gameplay_mode: String = "classic"
+var mode_rules: Dictionary = {}
+var misses: int = 0
+var memory_remaining: float = 0.0
+var mode_failed: bool = false
+var mode_status: Label
 var _last_layouts: Dictionary = {}
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const COMFORT_REMINDER = preload("res://scripts/ui/comfort_reminder.gd")
@@ -105,6 +112,15 @@ func _ready() -> void:
 	hint_controller.occlusion_input = target_input_controller
 	_configure_zoom_controls()
 	_build_break_reminder()
+	mode_status = Label.new()
+	mode_status.name = "ModeStatus"
+	mode_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	mode_status.add_theme_font_size_override("font_size", 30)
+	mode_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_status.hide()
+	$MainLayout.add_child(mode_status)
+	$MainLayout.move_child(mode_status, play_area.get_index())
+	completion_overlay.leave_requested.connect(_leave_game)
 	_configure_hint_button()
 	hint_button.pressed.connect(_on_hint_pressed)
 	hint_controller.state_changed.connect(_refresh_hint_button)
@@ -153,18 +169,19 @@ func _ready() -> void:
 func load_level(
 	file_path: String,
 	expected_level_id: String = "",
-	resume_saved: bool = false
+	resume_saved: bool = false,
+	requested_mode: String = ""
 ) -> bool:
 
 	var timing := METRICS.begin()
 	TEXTURES.begin_level_batch()
-	var result := _load_level_in_batch(file_path, expected_level_id, resume_saved)
+	var result := _load_level_in_batch(file_path, expected_level_id, resume_saved, requested_mode)
 	TEXTURES.end_level_batch()
 	METRICS.record("level_load" if result else "level_load_failed", timing)
 	return result
 
 
-func _load_level_in_batch(file_path: String, expected_level_id: String = "", resume_saved: bool = false) -> bool:
+func _load_level_in_batch(file_path: String, expected_level_id: String = "", resume_saved: bool = false, requested_mode: String = "") -> bool:
 
 	# Load and validate before modifying
 	# the existing gameplay state.
@@ -178,8 +195,9 @@ func _load_level_in_batch(file_path: String, expected_level_id: String = "", res
 		push_error("Unable to load requested level: " + file_path)
 		return false
 
-	var saved: Dictionary = ProgressManager.session_for(new_level) if resume_saved and _supports_sessions() else {}
-	if not _apply_validated_level(new_level, saved):
+	var selected_mode: String = _resolve_gameplay_mode(requested_mode)
+	var saved: Dictionary = ProgressManager.session_for(new_level, selected_mode) if resume_saved and _supports_sessions() else {}
+	if not _apply_validated_level(new_level, saved, selected_mode):
 		return false
 	if resume_saved:
 		_restore_saved_session(saved)
@@ -187,14 +205,18 @@ func _load_level_in_batch(file_path: String, expected_level_id: String = "", res
 
 
 # Shared setup for regular levels and the isolated, validated practice session.
-func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}) -> bool:
+func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}, requested_mode: String = "") -> bool:
 	TEXTURES.begin_level_batch()
-	var result := _apply_level_in_batch(new_level, saved)
+	var result := _apply_level_in_batch(new_level, saved, requested_mode)
 	TEXTURES.end_level_batch()
 	return result
 
 
-func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> bool:
+func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, requested_mode: String = "") -> bool:
+	var selected_mode := _resolve_gameplay_mode(requested_mode)
+	var original_level := new_level
+	if _uses_player_difficulty():
+		new_level = MODES.effective_level(new_level, selected_mode)
 	var layout: Dictionary = saved.get("layout", {})
 	if REPLAY.enabled(new_level):
 		if saved.is_empty():
@@ -208,7 +230,12 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> boo
 
 	# Assign validated level data.
 
-	_source_level = new_level
+	_source_level = original_level
+	gameplay_mode = selected_mode
+	mode_rules = MODES.rules(gameplay_mode)
+	if not _uses_player_difficulty():
+		mode_rules.merge({"target_count": 0, "hint_limit": -1, "time_limit_seconds": 0, "memory_seconds": 0, "miss_penalty_seconds": 0, "miss_limit": 0}, true)
+	memory_remaining = float(mode_rules["memory_seconds"])
 	session_layout = layout
 	session_mode = mode
 	if REPLAY.enabled(new_level):
@@ -246,6 +273,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> boo
 	)
 
 	target_tray.populate(targets)
+	target_tray.configure_mode(gameplay_mode, targets)
 
 	# Create new target instances.
 
@@ -261,11 +289,13 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> boo
 
 	target_input_controller.input_enabled = true
 	_refresh_zoom_controls()
-	hint_controller.reset_session(current_level, session_mode)
+	hint_controller.reset_session(current_level, session_mode, int(mode_rules["hint_limit"]))
 	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
-	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode) if _session_enabled else ""
+	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode, gameplay_mode) if _session_enabled else ""
 	back_button.text = "Pause" if _session_enabled else "Back"
+	_sync_mode_ui()
 	UI_STYLE.apply_theme(self)
+	target_tray.refresh_mode_contrast()
 	if is_instance_valid(SettingsManager.audio_manager):
 		SettingsManager.audio_manager.level_started()
 
@@ -408,10 +438,13 @@ func _refresh_zoom_controls() -> void:
 
 
 func _on_object_found(object_id: String) -> void:
-	if _exit_pending or exit_confirmation.visible or is_level_completed:
+	if _exit_pending or exit_confirmation.visible or is_level_completed or mode_failed or memory_remaining > 0:
 		return
 
 	if found_objects.has(object_id) or not target_objects.has(object_id):
+		return
+
+	if gameplay_mode == "sequential" and object_id != _next_target_id():
 		return
 
 	found_objects[object_id] = true
@@ -419,6 +452,7 @@ func _on_object_found(object_id: String) -> void:
 	hint_controller.notify_object_found(object_id)
 
 	target_tray.mark_found(object_id)
+	_sync_mode_ui()
 
 	top_bar.update_progress(
 		found_objects.size()
@@ -503,7 +537,7 @@ func _complete_level() -> void:
 	var rewards: Dictionary = {}
 	if current_level.get("id") == LevelManager.get_current_level_id():
 		rewards = ProgressManager.mark_completed_with_rewards(
-			LevelManager.get_current_category_id(), LevelManager.get_current_level_id()
+			LevelManager.get_current_category_id(), LevelManager.get_current_level_id(), gameplay_mode, {"elapsed": elapsed_seconds, "misses": misses}
 		)
 
 	completion_state = _determine_completion_state()
@@ -535,7 +569,7 @@ func _complete_level() -> void:
 	tap_feedback_controller.clear_feedback()
 	# A newly earned achievement or trophy uses the special reward cue instead
 	# of layering it over the ordinary completion sound.
-	var earned_reward: bool = not rewards.get("badges_earned", []).is_empty() or not rewards.get("worlds_earned", []).is_empty()
+	var earned_reward: bool = not rewards.get("badges_earned", []).is_empty() or not rewards.get("worlds_earned", []).is_empty() or rewards.has("mode_badge")
 	SettingsManager.play_effect("reward" if earned_reward else "complete")
 
 	if is_category_completed():
@@ -556,20 +590,26 @@ func _complete_level() -> void:
 
 		completion_overlay.show_completion(
 			total_targets,
-			LevelManager.has_next_level(),
+			_mode_has_next(),
 			rewards
 		)
+
+	if gameplay_mode != "classic":
+		completion_overlay.show_mode_result(str(mode_rules["label"]), MODES.time_text(elapsed_seconds), misses)
 
 
 func _on_replay_requested() -> void:
 
 	print("Replay requested")
 
-	if not ProgressManager.discard_session(str(current_level.get("id", ""))):
+	if not ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode):
+		completion_overlay.replay_button.disabled = false
+		completion_overlay.status_label.text = "Could not reset the saved game. Please try again."
+		completion_overlay.status_label.show()
 		return
-	_load_selected_level(false)
+	_load_selected_level(false, gameplay_mode)
 
-func _load_selected_level(resume_saved: bool = true) -> bool:
+func _load_selected_level(resume_saved: bool = true, requested_mode: String = "") -> bool:
 
 	if not LevelManager.is_registry_loaded():
 
@@ -599,7 +639,7 @@ func _load_selected_level(resume_saved: bool = true) -> bool:
 		_show_loading_error()
 		return false
 
-	if not load_level(level_path, level_id, resume_saved):
+	if not load_level(level_path, level_id, resume_saved, requested_mode):
 
 		_show_loading_error()
 		return false
@@ -649,6 +689,8 @@ func _unload_level() -> void:
 	_source_level = {}
 	session_layout = {}
 	session_mode = "original"
+	gameplay_mode = "classic"
+	mode_rules = {}
 
 
 func _reset_gameplay_state() -> void:
@@ -670,6 +712,10 @@ func _reset_gameplay_state() -> void:
 	_refresh_zoom_controls()
 
 	elapsed_seconds = 0.0
+	misses = 0
+	memory_remaining = 0.0
+	mode_failed = false
+	mode_status.hide()
 	_checkpoint_age = 0.0
 	_view_dirty = false
 	_view_idle = 0.0
@@ -726,7 +772,8 @@ func _on_retry_requested() -> void:
 
 func switch_level(
 	category_id: String,
-	level_id: String
+	level_id: String,
+	requested_mode: String = ""
 ) -> bool:
 
 	var previous_category_id: String = \
@@ -751,7 +798,7 @@ func switch_level(
 	var level_path: String = \
 		LevelManager.get_current_level_path()
 
-	if not load_level(level_path, level_id, true):
+	if not load_level(level_path, level_id, true, requested_mode):
 
 		# Restore the previous selection.
 
@@ -781,7 +828,7 @@ func switch_level(
 
 func _on_next_level_requested() -> void:
 
-	if not is_level_completed:
+	if not is_level_completed or mode_failed or not _mode_has_next():
 		return
 
 	if not completion_overlay.visible:
@@ -827,7 +874,8 @@ func _on_next_level_requested() -> void:
 
 	if not switch_level(
 		category_id,
-		next_level_id
+		next_level_id,
+		gameplay_mode
 	):
 
 		push_error(
@@ -842,9 +890,9 @@ func _on_next_level_requested() -> void:
 func _determine_completion_state() -> CompletionState:
 
 	# A previously completed world must not suppress Next Level on replay.
-	if (current_level.get("id") == LevelManager.get_current_level_id()
+	if (bool(mode_rules.get("campaign_credit", true)) and current_level.get("id") == LevelManager.get_current_level_id()
 		and LevelManager.is_last_level_in_category()
-		and ProgressManager.is_world_completed(LevelManager.get_current_category_id())):
+		and ProgressManager.mode_completed_count(LevelManager.get_current_category_id(), gameplay_mode) == LevelManager.get_level_count(LevelManager.get_current_category_id(), true)):
 		return CompletionState.CATEGORY_COMPLETED
 
 	return CompletionState.LEVEL_COMPLETED
@@ -909,7 +957,7 @@ func _on_back_pressed() -> void:
 	_refresh_hint_button()
 
 	# The existing top-left button doubles as Pause during an active level.
-	if not is_level_completed and not error_overlay.visible and not current_level.is_empty() and (_session_enabled or not found_objects.is_empty() or hint_controller.hints_used > 0):
+	if not is_level_completed and not mode_failed and not error_overlay.visible and not current_level.is_empty() and (_session_enabled or not found_objects.is_empty() or hint_controller.hints_used > 0):
 		_checkpoint_session()
 		_show_pause_menu()
 		return
@@ -956,6 +1004,9 @@ func _on_exit_leave_pressed() -> void:
 func _leave_game() -> void:
 	if _exit_pending or NavigationManager.is_navigating():
 		return
+	if mode_failed and _session_enabled and not ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode):
+		completion_overlay.status_label.text = "Could not clear saved progress. Please try again."
+		return
 
 	_exit_pending = true
 	hint_controller.clear_hint()
@@ -999,7 +1050,17 @@ func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String)
 	if is_level_completed and selected_id.is_empty():
 		return
 	if selected_id.is_empty():
+		if mode_failed or memory_remaining > 0 or not target_input_controller.input_enabled:
+			return
 		SettingsManager.play_effect("miss")
+		misses += 1
+		if int(mode_rules.get("time_limit_seconds", 0)) > 0:
+			elapsed_seconds += float(mode_rules.get("miss_penalty_seconds", 0))
+		_refresh_mode_status()
+		if _check_mode_failure():
+			return
+		if gameplay_mode != "classic" or int(mode_rules.get("time_limit_seconds", 0)) > 0 or int(mode_rules.get("miss_limit", 0)) > 0:
+			_checkpoint_session()
 	if SettingsManager.enabled("tap_feedback"):
 		tap_feedback_controller.show_feedback(viewport_position, not selected_id.is_empty())
 
@@ -1026,6 +1087,7 @@ func _apply_player_preferences() -> void:
 		break_reminder.configure(enabled, clampi(int(COMFORT_CONFIG.get("break_reminder_minutes")), 1, 60) * 60.0)
 		set_process(true)
 	UI_STYLE.apply_theme(self)
+	target_tray.refresh_mode_contrast()
 
 
 func _build_break_reminder() -> void:
@@ -1039,14 +1101,27 @@ func _build_break_reminder() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(break_reminder):
 		return
-	var active: bool = _app_focused and not _app_paused and target_input_controller.input_enabled and (
+	var available: bool = _app_focused and not _app_paused and not mode_failed and (
 		not current_level.is_empty() and not _exit_pending and not is_level_completed
 		and not exit_confirmation.visible and not completion_overlay.visible
 		and not error_overlay.visible and not NavigationManager.is_navigating()
 	)
-	break_reminder.advance(delta, active, target_input_controller.is_gesture_active())
-	if active and _session_enabled:
+	var memorizing := available and memory_remaining > 0.0
+	var active := available and target_input_controller.input_enabled
+	break_reminder.advance(delta, active or memorizing, target_input_controller.is_gesture_active())
+	if memorizing:
+		memory_remaining = maxf(0.0, memory_remaining - maxf(delta, 0.0))
+		_refresh_mode_status()
+		if memory_remaining <= 0:
+			target_input_controller.input_enabled = true
+			_sync_mode_ui()
+			_checkpoint_session()
+	if active:
 		elapsed_seconds += maxf(delta, 0.0)
+		_refresh_mode_status()
+		if _check_mode_failure():
+			return
+	if (active or memorizing) and _session_enabled:
 		_checkpoint_age += maxf(delta, 0.0)
 		if _view_dirty:
 			_view_idle += maxf(delta, 0.0)
@@ -1121,7 +1196,11 @@ func _refresh_hint_button() -> void:
 func _on_hint_pressed() -> void:
 	if not _can_use_hint():
 		return
-	var requested: bool = hint_controller.request_hint(target_objects, found_objects)
+	var options: Dictionary = target_objects
+	if gameplay_mode == "sequential":
+		var id := _next_target_id()
+		options = {id: target_objects[id]} if target_objects.has(id) else {}
+	var requested: bool = hint_controller.request_hint(options, found_objects)
 	if requested:
 		SettingsManager.play_effect("hint")
 	if requested and scene_zoom.zoom_factor > 1.0:
@@ -1150,16 +1229,16 @@ func _supports_sessions() -> bool:
 
 
 func _checkpoint_session(force: bool = false) -> bool:
-	if not _session_enabled or _restoring_session or current_level.is_empty() or is_level_completed or error_overlay.visible:
+	if not _session_enabled or _restoring_session or current_level.is_empty() or is_level_completed or mode_failed or error_overlay.visible:
 		return true
 	# Avoid creating an unfinished session for a level merely opened and
 	# immediately abandoned. Explicit Save & exit can save even a fresh level.
-	if not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
+	if gameplay_mode == "classic" and int(mode_rules.get("time_limit_seconds", 0)) == 0 and int(mode_rules.get("miss_limit", 0)) == 0 and not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
 		_checkpoint_age = 0.0
 		_view_dirty = false
 		return true
 	var view: Dictionary = scene_zoom.snapshot_view()
-	var row := {"mode": session_mode, "layout": session_layout.duplicate(), "fingerprint": _session_fingerprint, "found": found_objects.keys(),
+	var row := {"mode": session_mode, "gameplay_mode": gameplay_mode, "level_id": str(current_level["id"]), "misses": misses, "memory_remaining": memory_remaining, "layout": session_layout.duplicate(), "fingerprint": _session_fingerprint, "found": found_objects.keys(),
 		"hinted": hint_controller.hinted_ids(), "hints_used": hint_controller.hints_used,
 		"elapsed": elapsed_seconds, "zoom": view["zoom"], "center": view["center"],
 		"updated": Time.get_unix_time_from_system()}
@@ -1176,7 +1255,7 @@ func _restore_saved_session(row: Dictionary = {}) -> void:
 	if not _session_enabled:
 		return
 	if row.is_empty():
-		row = ProgressManager.session_for(_source_level)
+		row = ProgressManager.session_for(_source_level, gameplay_mode)
 	if row.is_empty():
 		return
 	_restoring_session = true
@@ -1187,6 +1266,10 @@ func _restore_saved_session(row: Dictionary = {}) -> void:
 	top_bar.update_progress(found_objects.size())
 	hint_controller.restore_budget(int(row["hints_used"]), row["hinted"])
 	elapsed_seconds = float(row["elapsed"])
+	misses = int(row.get("misses", 0))
+	memory_remaining = float(row.get("memory_remaining", 0))
+	target_input_controller.input_enabled = memory_remaining <= 0
+	_sync_mode_ui()
 	scene_zoom.restore_view(float(row["zoom"]), row["center"])
 	_restoring_session = false
 	_view_dirty = false
@@ -1230,10 +1313,10 @@ func _confirm_restart() -> void:
 	if data.is_empty():
 		exit_message.text = "Couldn't reload this level. Cancel to return."
 		return
-	if not ProgressManager.discard_session(id):
+	if not ProgressManager.discard_session(id, gameplay_mode):
 		exit_message.text = "Couldn't clear the saved session. Cancel or try again."
 		return
-	_apply_validated_level(data)
+	_apply_validated_level(data, {}, gameplay_mode)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -1250,3 +1333,80 @@ func _align_back_button() -> void:
 	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
 	back_button.position = slot.global_position - global_position + Vector2(0, maxf(0.0, (slot.size.y - 96.0) / 2.0))
 	back_button.size = Vector2(slot.size.x, 96)
+
+
+func _resolve_gameplay_mode(requested: String = "") -> String:
+	if not _uses_player_difficulty():
+		return "classic"
+	return MODES.selected(SettingsManager.gameplay_mode if requested.is_empty() else requested)
+
+func _next_target_id() -> String:
+	for target in current_level.get("targets", []):
+		if not found_objects.has(target["id"]):
+			return str(target["id"])
+	return ""
+
+func _sync_mode_ui() -> void:
+	var next := _next_target_id() if gameplay_mode == "sequential" else ""
+	var memorizing := memory_remaining > 0.0
+	target_input_controller.allowed_target_id = next
+	if memorizing:
+		target_input_controller.input_enabled = false
+	for id in target_objects:
+		target_objects[id].discovery_enabled = not memorizing and not mode_failed and (gameplay_mode != "sequential" or next == id)
+	target_tray.update_mode_clues(next, memorizing)
+	_refresh_mode_status()
+	_refresh_hint_button()
+	_refresh_zoom_controls()
+
+func _refresh_mode_status() -> void:
+	if not is_instance_valid(mode_status) or mode_rules.is_empty():
+		return
+	var limit: int = mode_rules["time_limit_seconds"]
+	var miss_limit: int = mode_rules["miss_limit"]
+	mode_status.visible = gameplay_mode != "classic" or limit > 0 or miss_limit > 0
+	if not mode_status.visible:
+		return
+	var parts: PackedStringArray = [str(mode_rules["label"])]
+	if limit > 0:
+		parts.append(MODES.time_text(float(limit) - elapsed_seconds))
+	if miss_limit > 0:
+		parts.append("%d mistakes left" % maxi(0, miss_limit - misses))
+	if memory_remaining > 0:
+		parts.append("Memorize the clues · %ds" % ceili(memory_remaining))
+	elif gameplay_mode == "memory":
+		parts.append("Find the remembered objects")
+	elif gameplay_mode == "sequential":
+		parts.append("Find the next clue")
+	var value := "  ·  ".join(parts)
+	if mode_status.text != value:
+		mode_status.text = value
+
+func _check_mode_failure() -> bool:
+	if mode_failed or is_level_completed or mode_rules.is_empty():
+		return mode_failed
+	var limit: int = mode_rules["time_limit_seconds"]
+	var miss_limit: int = mode_rules["miss_limit"]
+	if limit > 0 and elapsed_seconds >= limit:
+		_fail_mode("Time's up!")
+	elif miss_limit > 0 and misses >= miss_limit:
+		_fail_mode("Try again!")
+	return mode_failed
+
+func _fail_mode(message: String) -> void:
+	mode_failed = true
+	target_input_controller.input_enabled = false
+	target_input_controller.cancel_gesture()
+	hint_controller.clear_hint()
+	tap_feedback_controller.clear_feedback()
+	back_button.text = "Back"
+	_sync_mode_ui()
+	var saved := ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode) if _session_enabled else true
+	completion_overlay.show_mode_failure(message, found_objects.size(), total_targets, saved)
+
+func _mode_has_next() -> bool:
+	if not LevelManager.has_next_level():
+		return false
+	if bool(mode_rules.get("campaign_credit", true)):
+		return true
+	return ProgressManager.is_unlocked(LevelManager.get_current_category_id(), str(LevelManager.get_next_level().get("id", "")))

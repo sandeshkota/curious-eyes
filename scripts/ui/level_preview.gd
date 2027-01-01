@@ -32,13 +32,16 @@ static func read(path: String, expected_id: String) -> Dictionary:
 		push_warning("Invalid level preview name: " + path)
 		return {}
 
-	var session: Dictionary = ProgressManager.session_for(data)
+	var modes = preload("res://resources/gameplay_modes.tres")
+	var mode: String = modes.selected(SettingsManager.gameplay_mode)
+	var session: Dictionary = ProgressManager.session_for(data, mode)
+	var effective: Dictionary = modes.effective_level(data, mode) if data.get("targets") is Array else {}
 	var background: Variant = data.get("background", "")
 	return {
 		"level_number": int(number),
 		"name": title,
 		"background": background if background is String else "",
 		"session": session,
-		"target_count": session["layout"].size() if not session.is_empty() and not session["layout"].is_empty() else (data["targets"].size() if data.get("targets") is Array else 0)
+		"target_count": session["layout"].size() if not session.is_empty() and not session["layout"].is_empty() else (preload("res://scripts/core/replay_layout.gd").count(effective) if not effective.is_empty() else 0)
 	}
 

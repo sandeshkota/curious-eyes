@@ -101,8 +101,13 @@ func _draw() -> void:
 				draw_colored_polygon(points, object_color)
 
 
+var discovery_enabled: bool = true
+
+func can_discover() -> bool:
+	return discovery_enabled and not is_found and hitbox_valid
+
 func find_object() -> void:
-	if is_found or not hitbox_valid:
+	if is_found or not hitbox_valid or not discovery_enabled:
 		return
 
 	is_found = true

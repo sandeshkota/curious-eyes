@@ -25,13 +25,15 @@ func _ready() -> void:
 	set_process(false)
 
 
-func reset_session(level: Dictionary = {}, mode: String = "original") -> void:
+func reset_session(level: Dictionary = {}, mode: String = "original", override_limit: int = -1) -> void:
 	_clear_active()
 	hints_used = 0
 	_hinted_ids.clear()
 	hint_limit = 0
 	if not level.is_empty() and config != null:
 		hint_limit = int(DIFFICULTY.resolve(level, int(config.hints_per_level), 48.0, 24.0, mode)["hints"])
+		if override_limit >= 0:
+			hint_limit = clampi(override_limit, 0, 20)
 	state_changed.emit()
 
 

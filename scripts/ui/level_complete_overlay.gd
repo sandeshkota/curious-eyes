@@ -3,6 +3,8 @@ extends Control
 
 signal replay_requested
 signal next_level_requested
+signal leave_requested
+var mode_leave_button: Button
 
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
@@ -38,6 +40,14 @@ func _ready() -> void:
 
 	replay_button.pressed.connect(_on_replay_pressed)
 	next_level_button.pressed.connect(_on_next_level_pressed)
+	mode_leave_button = Button.new()
+	mode_leave_button.name = "ModeLeaveButton"
+	mode_leave_button.text = "Back"
+	mode_leave_button.custom_minimum_size.y = 68
+	_style_button(mode_leave_button, Color("#E5DCCB"), Color("#51483C"))
+	content.add_child(mode_leave_button)
+	mode_leave_button.pressed.connect(func(): leave_requested.emit())
+	mode_leave_button.hide()
 	
 	hide()
 
@@ -275,6 +285,9 @@ func _on_next_level_pressed() -> void:
 
 
 func reset_overlay() -> void:
+	stars.show()
+	if is_instance_valid(mode_leave_button):
+		mode_leave_button.hide()
 	stars.texture = original_stars_texture
 	title_label.text = "Level Complete!"
 	
@@ -347,3 +360,21 @@ func show_category_completion(
 
 	replay_button.text = "Replay Level"
 	replay_button.disabled = false
+
+
+func show_mode_result(label: String, elapsed: String, misses: int) -> void:
+	status_label.text = (status_label.text + "\n" if not status_label.text.is_empty() else "") + "%s · %s · %d misses" % [label, elapsed, misses]
+	status_label.show()
+	mode_leave_button.show()
+
+func show_mode_failure(title: String, found: int, total: int, saved: bool) -> void:
+	reset_overlay()
+	stars.hide()
+	title_label.text = title
+	message_label.text = "You found %d of %d objects." % [found, total]
+	status_label.text = "Take another look when you're ready." if saved else "Couldn't clear saved progress. Try again to restart."
+	status_label.show()
+	next_level_button.hide()
+	replay_button.text = "Try again"
+	mode_leave_button.show()
+	show()

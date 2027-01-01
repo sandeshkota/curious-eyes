@@ -22,7 +22,7 @@ func configure(category_id: String, entry: Dictionary, index: int, scheduler: No
 	level_number = int(data.get("level_number", index + 1))
 	level_name = str(data.get("name", "Level unavailable"))
 	locked = not ProgressManager.is_unlocked(category_id, level_id) if unlocked == null else not bool(unlocked)
-	completed = ProgressManager.is_completed(level_id)
+	completed = ProgressManager.mode_completed(level_id, SettingsManager.gameplay_mode)
 	unfinished = not data.get("session", {}).is_empty()
 	custom_minimum_size = Vector2(216, 216)
 	size_flags_vertical = Control.SIZE_SHRINK_BEGIN

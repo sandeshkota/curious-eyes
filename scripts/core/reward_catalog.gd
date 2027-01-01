@@ -61,4 +61,6 @@ static func completion_message(delta: Dictionary) -> String:
 			badge_titles.append(str(definition["title"]))
 	if not badge_titles.is_empty():
 		lines.append(("New badge: " if badge_titles.size() == 1 else "New badges: ") + ", ".join(badge_titles))
+	if delta.has("mode_badge"):
+		lines.append("New badge: " + str(delta["mode_badge"]))
 	return "\n".join(lines)
