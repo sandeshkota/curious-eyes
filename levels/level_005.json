@@ -2,13 +2,13 @@
   "schema_version": 1,
   "id": "level_005",
   "level_number": 5,
-  "name": "New Garden",
+  "name": "Bath",
   "difficulty": "beginner",
   "scene_size": {
-    "width": 1920,
-    "height": 800
+    "width": 1086,
+    "height": 1448
   },
-  "background": "res://assets/backgrounds/garden_001.png",
+  "background": "res://assets/backgrounds/backgrounds/everyday_world/bathroom_001.png",
   "targets": [
     {
       "id": "apple_01",
@@ -203,6 +203,46 @@
         "type": "circle",
         "radius": 32.241
       }
+    },
+    {
+      "id": "alarm_clock_01",
+      "name": "Alarm Clock",
+      "position": {
+        "x": 0.9569858,
+        "y": 0.9072184
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/home/alarm_clock_01.png",
+        "width": 90.819,
+        "height": 120
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 85.187,
+        "height": 114.375
+      },
+      "rotation_degrees": -30
+    },
+    {
+      "id": "clothespin_01",
+      "name": "Clothespin",
+      "position": {
+        "x": 0.6956729,
+        "y": 0.5057301
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/home/clothespin_01.png",
+        "width": 71.992,
+        "height": 90.266
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 67.757,
+        "height": 85.682
+      },
+      "rotation_degrees": 45
     }
   ]
 }
