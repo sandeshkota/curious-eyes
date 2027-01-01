@@ -1,5 +1,8 @@
 
 extends Control
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const METRICS = preload("res://scripts/core/performance_metrics.gd")
+const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
@@ -44,6 +47,7 @@ var _is_starting_game: bool = false
 
 
 func _ready() -> void:
+	METRICS.home_ready.call_deferred()
 
 	_configure_buttons()
 
@@ -300,7 +304,7 @@ func _build_home_art() -> void:
 		return
 	home_art = TextureRect.new()
 	home_art.name = "HomeArtwork"
-	home_art.texture = ResourceLoader.load(path) as Texture2D
+	home_art.texture = TEXTURES.preview(path, int(PERFORMANCE_CONFIG.home_preview_edge))
 	home_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	home_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	home_art.mouse_filter = Control.MOUSE_FILTER_IGNORE

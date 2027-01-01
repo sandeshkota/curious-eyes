@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "id": "level_007",
+  "level_number": 7,
+  "name": "New level",
+  "difficulty": "explorer",
+  "scene_size": {
+    "width": 1086,
+    "height": 1448
+  },
+  "background": "res://assets/backgrounds/backgrounds/everyday_world/kitchen_001.png",
+  "targets": [
+    {
+      "id": "box_grater_01",
+      "name": "Box Grater",
+      "position": {
+        "x": 0.7314327,
+        "y": 0.4194191
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/kitchen/box_grater_01.png",
+        "width": 95.55,
+        "height": 120
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 89.461,
+        "height": 113.438
+      }
+    },
+    {
+      "id": "funnel_01",
+      "name": "Funnel",
+      "position": {
+        "x": 0.9170937,
+        "y": 0.4081186
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/kitchen/funnel_01.png",
+        "width": 96.317,
+        "height": 85.489
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 90.674,
+        "height": 79.84
+      }
+    },
+    {
+      "id": "oven_mitt_01",
+      "name": "Oven Mitt",
+      "position": {
+        "x": 0.7779043,
+        "y": 0.6341828
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/kitchen/oven_mitt_01.png",
+        "width": 92.77,
+        "height": 120
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 86.679,
+        "height": 113.906
+      }
+    },
+    {
+      "id": "rolling_pin_01",
+      "name": "Rolling Pin",
+      "position": {
+        "x": 0.1426182,
+        "y": 0.8240764
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/kitchen/rolling_pin_01.png",
+        "width": 98.404,
+        "height": 92.431
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 93.023,
+        "height": 86.667
+      }
+    },
+    {
+      "id": "star_cookie_cutter_01",
+      "name": "Star Cookie Cutter",
+      "position": {
+        "x": 0.8762813,
+        "y": 0.8701239
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/kitchen/star_cookie_cutter_01.png",
+        "width": 98.691,
+        "height": 95.692
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 92.909,
+        "height": 89.903
+      }
+    }
+  ]
+}

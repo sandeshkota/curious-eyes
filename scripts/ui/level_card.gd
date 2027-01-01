@@ -1,4 +1,6 @@
 extends PanelContainer
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 
 signal level_selected(level_id: String)
 
@@ -19,6 +21,7 @@ var available: bool = true
 var locked: bool = false
 var completed: bool = false
 var resume_label: Label
+var preview_scheduler: Node
 var unfinished_count: int = -1
 var unfinished_total: int = 0
 
@@ -93,6 +96,8 @@ func _refresh_display() -> void:
 
 
 func _configure_thumbnail() -> void:
+	if preview_scheduler != null:
+		preview_scheduler.forget(self)
 	thumbnail.texture = null
 	thumbnail.hide()
 	placeholder_label.show()
@@ -100,7 +105,10 @@ func _configure_thumbnail() -> void:
 	if thumbnail_path.is_empty() or not ResourceLoader.exists(thumbnail_path, "Texture2D"):
 		return
 
-	var texture := ResourceLoader.load(thumbnail_path) as Texture2D
+	if preview_scheduler != null:
+		preview_scheduler.watch(self, thumbnail, thumbnail_path, placeholder_label)
+		return
+	var texture := TEXTURES.preview(thumbnail_path, int(PERFORMANCE_CONFIG.tile_preview_edge))
 	if texture == null:
 		return
 

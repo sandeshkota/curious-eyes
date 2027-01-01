@@ -1,4 +1,6 @@
 extends Button
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 ## A single tap opens the selected adventure. ScrollContainer owns drag gestures.
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const PREVIEW = preload("res://scripts/ui/level_preview.gd")
@@ -13,13 +15,13 @@ var caption: Label
 var preview: TextureRect
 
 
-func configure(category_id: String, entry: Dictionary, index: int) -> void:
+func configure(category_id: String, entry: Dictionary, index: int, scheduler: Node = null, unlocked: Variant = null) -> void:
 	level_id = str(entry.get("id", ""))
 	var data := PREVIEW.read(str(entry.get("path", "")), level_id)
 	available = not data.is_empty()
 	level_number = int(data.get("level_number", index + 1))
 	level_name = str(data.get("name", "Level unavailable"))
-	locked = not ProgressManager.is_unlocked(category_id, level_id)
+	locked = not ProgressManager.is_unlocked(category_id, level_id) if unlocked == null else not bool(unlocked)
 	completed = ProgressManager.is_completed(level_id)
 	unfinished = not data.get("session", {}).is_empty()
 	custom_minimum_size = Vector2(216, 216)
@@ -46,8 +48,11 @@ func configure(category_id: String, entry: Dictionary, index: int) -> void:
 	preview.offset_right = -6
 	preview.offset_bottom = -6
 	var path := str(data.get("background", ""))
-	if not path.is_empty() and ResourceLoader.exists(path, "Texture2D"):
-		preview.texture = ResourceLoader.load(path) as Texture2D
+	if not path.is_empty():
+		if scheduler != null:
+			scheduler.watch(self, preview, path)
+		else:
+			preview.texture = TEXTURES.preview(path, int(PERFORMANCE_CONFIG.tile_preview_edge))
 	var strip := ColorRect.new()
 	strip.name = "CaptionBackground"
 	strip.color = Color("#263329")

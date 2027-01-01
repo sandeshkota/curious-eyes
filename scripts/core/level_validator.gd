@@ -1,6 +1,7 @@
 
 class_name LevelValidator
 extends RefCounted
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
 const REGISTRY_SCHEMA_VERSION: int = 1
@@ -361,7 +362,7 @@ static func _validate_background(
 		errors.append("Background texture not found: " + path)
 		return
 
-	var texture := ResourceLoader.load(path) as Texture2D
+	var texture := TEXTURES.full(path)
 
 	if texture == null:
 		errors.append("Invalid background texture")
@@ -533,7 +534,7 @@ static func _validate_target_sprite(
 		)
 
 	else:
-		var texture := ResourceLoader.load(path) as Texture2D
+		var texture := TEXTURES.full(path)
 
 		if texture == null:
 			errors.append(context + ": Invalid sprite texture")

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "level_006",
+  "level_number": 6,
+  "name": "New level",
+  "difficulty": "explorer",
+  "scene_size": {
+    "width": 1086,
+    "height": 1448
+  },
+  "background": null,
+  "targets": [
+    {
+      "id": "apple_01",
+      "name": "Apple",
+      "position": {
+        "x": 0.6830273,
+        "y": 0.6137261
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/garden/apple_01.png",
+        "width": 120,
+        "height": 80
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 59.531,
+        "height": 68.739
+      }
+    },
+    {
+      "id": "book_01",
+      "name": "Book",
+      "position": {
+        "x": 0.076203,
+        "y": 0.5385108
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/garden/book_01.png",
+        "width": 120,
+        "height": 96.703
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 118.594,
+        "height": 95.766
+      }
+    },
+    {
+      "id": "egg_01",
+      "name": "Egg",
+      "position": {
+        "x": 0.4553554,
+        "y": 0.5823872
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/garden/egg_01.png",
+        "width": 58.159,
+        "height": 75.993
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 57.269,
+        "height": 75.102
+      }
+    },
+    {
+      "id": "spoon_01",
+      "name": "Spoon",
+      "position": {
+        "x": 0.7013335,
+        "y": 0.9136354
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/garden/spoon_01.png",
+        "width": 75.361,
+        "height": 120
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 74.425,
+        "height": 119.063
+      }
+    }
+  ]
+}

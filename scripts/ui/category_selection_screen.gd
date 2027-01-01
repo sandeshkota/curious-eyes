@@ -1,8 +1,11 @@
 extends Control
+const SCHEDULER = preload("res://scripts/ui/preview_scheduler.gd")
+const METRICS = preload("res://scripts/core/performance_metrics.gd")
 
 signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
 var _launch_pending := false
+var preview_scheduler: Node
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
@@ -17,11 +20,14 @@ func _ready() -> void:
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)
+	preview_scheduler = SCHEDULER.new()
+	add_child(preview_scheduler)
 	populate_categories()
 	UI_STYLE.apply_theme(self)
 
 
 func populate_categories() -> void:
+	var timing := METRICS.begin()
 	_clear_categories()
 	status_label.text = ""
 	status_label.hide()
@@ -42,6 +48,8 @@ func populate_categories() -> void:
 		var category_id: String = str(category.get("id", ""))
 		var level_count: int = LevelManager.get_level_count(category_id, true)
 		var card = CATEGORY_CARD_SCENE.instantiate()
+		card._inline = true
+		card.preview_scheduler = preview_scheduler
 		card.completed_count = ProgressManager.completed_count(category_id)
 		card.trophy_earned = ProgressManager.has_world_trophy(category_id)
 		card.configure(category, level_count)
@@ -50,6 +58,7 @@ func populate_categories() -> void:
 		category_list.add_child(card)
 		card.show_levels(LevelManager.get_levels(category_id, true))
 	UI_STYLE.apply_theme(self)
+	METRICS.record("world_cards", timing)
 
 
 func _clear_categories() -> void:

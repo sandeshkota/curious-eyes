@@ -1,0 +1,67 @@
+{
+  "assets/previews/backgrounds/backgrounds/everyday_world/attic_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "76f88fff32724bf7b26846a50976454328a28ddfc3f6e8560e8d9891dce90592"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/bathroom_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "87bb040a96e9b038cbfe0e96b3a4becc8edf224d613cc02872bb90acac09cbe7"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/bedroom_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "afe71a6b56acd99a7fdfe8264f17b89ebcd06b396d1d77c2e80dcc41edb133b7"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/classroom_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "782b87d9996cd5a60f91717d6a56bb6615fb0335e667477f1448d15e5d79461a"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/kitchen_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "6d7ef62b9f40a4cd326921d8e3809628d7cdbb802e7a266a7c4bbdc705b552cd"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/laundry_room_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "df992621c790967ba78ce5b35a8ed5a19a5523622f9bd18602768780a1f48f5e"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/living_room_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "d8016365cea9ce9ef423ca3666a63f2a7ce53cbc6e81f6825512448bc8885a92"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/market_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "771db7ddd3e814eb6dab5dc36f99b0ca342b4d0e6e8f30c9e9f01f3c6d5dd412"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/study_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "1f25e84681516c5bf0013ff50eb6e79c3047ef0f0a513c3dfbd653f9a4c41b52"
+  },
+  "assets/previews/backgrounds/backgrounds/everyday_world/toy_room_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "845ff8b4d454f091f1e322a084401a23e451a194e0c78d71529e1f3ecf0ad2ae"
+  },
+  "assets/previews/backgrounds/garden_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "1bfc7dae9acb86cd8b793b328afd4d39ed349aa6722ef9ff74340d8f0ca38be7"
+  },
+  "assets/previews/backgrounds/garden_001.png.768.webp": {
+    "edge": 768,
+    "quality": 88,
+    "source_sha256": "1bfc7dae9acb86cd8b793b328afd4d39ed349aa6722ef9ff74340d8f0ca38be7"
+  },
+  "assets/previews/backgrounds/kitchen_001.png.384.webp": {
+    "edge": 384,
+    "quality": 88,
+    "source_sha256": "6d7ef62b9f40a4cd326921d8e3809628d7cdbb802e7a266a7c4bbdc705b552cd"
+  }
+}

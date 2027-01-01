@@ -1,5 +1,6 @@
 
 extends Node
+const METRICS = preload("res://scripts/core/performance_metrics.gd")
 
 enum NavigationMode {
 	FORWARD,
@@ -68,6 +69,7 @@ var _is_navigating: bool = false
 
 var _history: Array[String] = []
 var _pending_screen_id: String = ""
+var _navigation_started: int = -1
 var _pending_mode: NavigationMode = NavigationMode.FORWARD
 
 func _ready() -> void:
@@ -195,6 +197,7 @@ func _request_navigation(
 			NavigationError.SCENE_NOT_FOUND
 		)
 
+	_navigation_started = METRICS.begin()
 	var packed_scene := ResourceLoader.load(
 		scene_path
 	) as PackedScene
@@ -233,6 +236,7 @@ func _request_navigation(
 
 
 func _reset_pending_navigation() -> void:
+	_navigation_started = -1
 
 	_pending_screen_id = ""
 
@@ -280,6 +284,8 @@ func _sync_current_screen() -> void:
 	if _is_navigating:
 
 		if detected_screen == _pending_screen_id:
+			if _navigation_started >= 0:
+				METRICS.record("navigation", _navigation_started)
 
 			_commit_navigation_history(
 				previous_screen

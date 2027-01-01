@@ -1,4 +1,5 @@
 extends Control
+const SCHEDULER = preload("res://scripts/ui/preview_scheduler.gd")
 
 signal level_selected(category_id: String, level_id: String)
 
@@ -11,6 +12,7 @@ const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 @export var category_id: String = ""
 
 var _is_starting_game: bool = false
+var preview_scheduler: Node
 
 @onready var back_button: Button = $MainMargin/MainLayout/BackButton
 @onready var category_name_label: Label = $MainMargin/MainLayout/TitleContainer/CategoryName
@@ -28,6 +30,8 @@ func _ready() -> void:
 	var browsed_category_id: String = NavigationManager.get_level_category_id()
 	if not browsed_category_id.is_empty():
 		category_id = browsed_category_id
+	preview_scheduler = SCHEDULER.new()
+	add_child(preview_scheduler)
 	populate_levels()
 	UI_STYLE.apply_theme(self)
 
@@ -73,12 +77,14 @@ func populate_levels() -> void:
 		_show_status("New levels are coming soon!")
 		return
 
+	var unlocked := ProgressManager.unlocked_levels(category_id)
 	for index in range(levels.size()):
 		var entry: Dictionary = levels[index]
 		var level_id: String = str(entry.get("id", ""))
 		var path: String = str(entry.get("path", ""))
 		var metadata: Dictionary = _read_level_metadata(path, level_id)
 		var card = LEVEL_CARD_SCENE.instantiate()
+		card.preview_scheduler = preview_scheduler
 
 		if metadata.is_empty():
 			# A broken file does not prevent the other levels from appearing.
@@ -96,7 +102,7 @@ func populate_levels() -> void:
 			var session: Dictionary = metadata["session"]
 			if not session.is_empty():
 				card.set_unfinished(session["found"].size(), int(metadata["target_count"]))
-		card.set_progress(not ProgressManager.is_unlocked(category_id, level_id), ProgressManager.is_completed(level_id))
+		card.set_progress(not bool(unlocked.get(level_id, false)), ProgressManager.is_completed(level_id))
 		card.level_selected.connect(_on_level_selected)
 		level_list.add_child(card)
 

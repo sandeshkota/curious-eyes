@@ -1,5 +1,6 @@
 
 extends Area2D
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 signal object_found(object_id: String)
 
@@ -154,9 +155,7 @@ func _configure_sprite(data: Dictionary) -> void:
 		push_error("Sprite not found: " + texture_path)
 		return
 
-	var texture := ResourceLoader.load(
-		texture_path
-	) as Texture2D
+	var texture := TEXTURES.full(texture_path)
 
 	if texture == null:
 		push_error("Invalid sprite texture: " + texture_path)

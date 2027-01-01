@@ -71,6 +71,19 @@ func is_unlocked(category_id: String, level_id: String) -> bool:
 		previous = id
 	return false
 
+# Compute the same sequential policy once for a whole row rather than
+# copying the entire category for every tile (quadratic with long worlds).
+func unlocked_levels(category_id: String) -> Dictionary:
+	var result := {}
+	var previous := ""
+	var sequential := bool(CONFIG.get("sequential_level_unlocking"))
+	for entry in LevelManager.get_levels(category_id, true):
+		var id := str(entry.get("id", ""))
+		result[id] = not sequential or previous.is_empty() or is_completed(previous) or is_completed(id)
+		previous = id
+	return result
+
+
 func mark_completed(category_id: String, level_id: String) -> bool:
 	return bool(mark_completed_with_rewards(category_id, level_id).get("save_ok", false))
 

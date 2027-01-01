@@ -1,6 +1,7 @@
 extends Node
 
 signal settings_changed
+const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 const AUDIO_MANAGER = preload("res://scripts/core/audio_manager.gd")
 const VOLUME_DEFAULTS = {"music": 0.35, "sound_effects": 0.55}
 const DEFAULTS = {
@@ -29,6 +30,11 @@ var tutorial_seen_revision: int = 0
 var _session_tutorial_revision: int = 0
 
 func _ready() -> void:
+	# Avoid rendering substantially more frames than this calm tap game needs.
+	# Respect any existing lower cap, leave desktop/Web and 0 (disabled) alone.
+	var mobile_cap := clampi(int(PERFORMANCE_CONFIG.mobile_max_fps), 0, 120)
+	if OS.has_feature("mobile") and mobile_cap > 0:
+		Engine.max_fps = mini(Engine.max_fps, mobile_cap) if Engine.max_fps > 0 else mobile_cap
 	if not OS.get_cmdline_args().has("--script"):
 		reload_settings()
 	audio_manager = AUDIO_MANAGER.new()

@@ -1,5 +1,8 @@
 extends Control
 
+const PERF_CONFIG = preload("res://resources/performance_config.tres")
+const PERF_METRICS = preload("res://scripts/core/performance_metrics.gd")
+const PERF_TEXTURES = preload("res://scripts/core/texture_service.gd")
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const DANGER_COLOR = Color("#9C4D43")
@@ -20,6 +23,11 @@ var reset_confirm_button: Button
 var reset_message: Label
 var _reset_panel: PanelContainer
 var _reset_in_progress: bool = false
+var performance_button: Button
+var performance_panel: VBoxContainer
+var performance_report: Label
+var performance_refresh_button: Button
+var performance_cache_button: Button
 
 
 func _ready() -> void:
@@ -78,6 +86,9 @@ func _ready() -> void:
 	content.add_child(reset_progress_button)
 	content.add_child(_label("Clear completed levels and earned rewards. Your settings stay the same.", 28, true))
 	reset_progress_button.pressed.connect(_request_progress_reset)
+
+	if PERF_CONFIG.diagnostics_enabled:
+		_add_performance_diagnostics(content)
 
 	status = _label("", 28, true)
 	status.name = "SettingsStatus"
@@ -411,3 +422,53 @@ func _go_back() -> void:
 	var accepted: bool = NavigationManager.go_back() if NavigationManager.can_go_back() else NavigationManager.navigate_to_root(NavigationManager.SCREEN_HOME)
 	if not accepted:
 		_set_status("Couldn't return home. Try again!")
+
+
+func _add_performance_diagnostics(content: VBoxContainer) -> void:
+	performance_button = _action_button("Performance details")
+	content.add_child(performance_button)
+	performance_panel = VBoxContainer.new()
+	performance_panel.add_theme_constant_override("separation", 12)
+	content.add_child(performance_panel)
+	performance_report = _label("", 28, true)
+	performance_report.name = "PerformanceReport"
+	performance_panel.add_child(performance_report)
+	performance_refresh_button = _action_button("Refresh report")
+	performance_panel.add_child(performance_refresh_button)
+	performance_refresh_button.pressed.connect(_refresh_performance_report)
+	performance_cache_button = _action_button("Clear preview cache")
+	performance_panel.add_child(performance_cache_button)
+	performance_cache_button.pressed.connect(func():
+		PERF_TEXTURES.clear_previews()
+		_refresh_performance_report()
+	)
+	performance_panel.hide()
+	performance_button.pressed.connect(func():
+		performance_panel.visible = not performance_panel.visible
+		if performance_panel.visible:
+			_refresh_performance_report()
+	)
+
+
+func _refresh_performance_report() -> void:
+	var sample := PERF_METRICS.runtime_snapshot()
+	var timing := PERF_METRICS.snapshot()
+	var cache := PERF_TEXTURES.stats()
+	var counts: Dictionary = timing.counts
+	var lines := PackedStringArray()
+	lines.append("%s · %s · %d FPS (now)" % [sample.platform, sample.renderer, sample.fps])
+	lines.append("Engine static memory: %.1f MB" % sample.static_mb)
+	if sample.texture_mb > 0.0:
+		lines.append("Reported render texture memory: %.1f MB" % sample.texture_mb)
+	else:
+		lines.append("Render texture memory: unavailable")
+	lines.append("Preview cache: %d images · approximately %.1f MB" % [cache.preview_entries, cache.preview_bytes / 1048576.0])
+	lines.append("Preview hits: %d · prepared: %d · fallback: %d" % [counts.get("preview_hits", 0), counts.get("generated_previews", 0), counts.get("fallback_previews", 0)])
+	if timing.first_home_ms >= 0.0:
+		lines.append("Engine start to Home setup: %.0f ms" % timing.first_home_ms)
+	for key in ["level_load", "navigation", "world_cards", "preview_load"]:
+		if timing.timings.has(key):
+			var row: Dictionary = timing.timings[key]
+			lines.append("%s: last %.1f ms · avg %.1f ms" % [key.replace("_", " ").capitalize(), row.last_ms, row.total_ms / maxi(row.count, 1)])
+	lines.append("Snapshot only; memory and FPS vary by device. Nothing is uploaded or saved.")
+	performance_report.text = "\n".join(lines)

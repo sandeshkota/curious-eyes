@@ -1,5 +1,6 @@
 
 extends PanelContainer
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 @onready var content: VBoxContainer = $Content
 @onready var icon_container: Control = $Content/IconContainer
@@ -86,9 +87,7 @@ func configure(data: Dictionary) -> void:
 
 	if not texture_path.is_empty():
 		if ResourceLoader.exists(texture_path):
-			object_icon.texture = ResourceLoader.load(
-				texture_path
-			) as Texture2D
+			object_icon.texture = TEXTURES.full(texture_path)
 		else:
 			push_warning("Tray sprite not found: " + texture_path)
 

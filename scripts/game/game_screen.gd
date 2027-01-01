@@ -1,5 +1,7 @@
 
 extends Control
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const METRICS = preload("res://scripts/core/performance_metrics.gd")
 
 const TARGET_OBJECT_SCENE = preload(
 	"res://scenes/components/target_object.tscn"
@@ -143,6 +145,16 @@ func load_level(
 	resume_saved: bool = false
 ) -> bool:
 
+	var timing := METRICS.begin()
+	TEXTURES.begin_level_batch()
+	var result := _load_level_in_batch(file_path, expected_level_id, resume_saved)
+	TEXTURES.end_level_batch()
+	METRICS.record("level_load" if result else "level_load_failed", timing)
+	return result
+
+
+func _load_level_in_batch(file_path: String, expected_level_id: String = "", resume_saved: bool = false) -> bool:
+
 	# Load and validate before modifying
 	# the existing gameplay state.
 
@@ -165,6 +177,13 @@ func load_level(
 
 # Shared setup for regular levels and the isolated, validated practice session.
 func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}) -> bool:
+	TEXTURES.begin_level_batch()
+	var result := _apply_level_in_batch(new_level, saved)
+	TEXTURES.end_level_batch()
+	return result
+
+
+func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> bool:
 	var layout: Dictionary = saved.get("layout", {})
 	if REPLAY.enabled(new_level):
 		if saved.is_empty():
@@ -404,9 +423,7 @@ func _load_background() -> void:
 		)
 		return
 
-	var texture := ResourceLoader.load(
-		background_path
-	) as Texture2D
+	var texture := TEXTURES.full(background_path)
 
 	if texture == null:
 		push_error("Invalid background texture")

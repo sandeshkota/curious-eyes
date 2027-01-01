@@ -1,4 +1,5 @@
 extends RefCounted
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
 ## Authored candidate slots: slot zero is the original position.
 const MAX_SLOTS = 16
 const MAX_TARGETS = 100
@@ -33,7 +34,7 @@ static func bounds(target: Dictionary, placement: Dictionary, size: Vector2) -> 
 		if sprite.has("width") and sprite.has("height"):
 			half = half.max(Vector2(float(sprite["width"]), float(sprite["height"])) / 2)
 		else:
-			var tex := load(str(sprite["path"])) as Texture2D
+			var tex := TEXTURES.full(str(sprite["path"]))
 			if tex != null:
 				var ts := tex.get_size()
 				var ds := Vector2(float(sprite.get("width", ts.x)), float(sprite.get("height", ts.y)))

@@ -1,4 +1,6 @@
 extends PanelContainer
+const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 
 signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
@@ -7,6 +9,7 @@ const LEVEL_TILE = preload("res://scripts/ui/level_tile.gd")
 var level_tiles: HBoxContainer
 var level_scroll: ScrollContainer
 var _inline := false
+var preview_scheduler: Node
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
@@ -49,7 +52,8 @@ func _refresh_display() -> void:
 		level_count_label.text = "%d/%d completed" % [completed_count, level_count]
 	if trophy_earned and REWARD_CATALOG.enabled():
 		level_count_label.text += "\nTrophy earned"
-	_configure_thumbnail()
+	if not _inline:
+		_configure_thumbnail()
 	if _inline:
 		$Content/ThumbnailContainer.hide()
 		explore_button.hide()
@@ -70,7 +74,7 @@ func _configure_thumbnail() -> void:
 	var path: String = str(thumbnail_path)
 	if path.is_empty() or not ResourceLoader.exists(path, "Texture2D"):
 		return
-	var texture := ResourceLoader.load(path) as Texture2D
+	var texture := TEXTURES.preview(path, int(PERFORMANCE_CONFIG.tile_preview_edge))
 	if texture == null:
 		return
 	thumbnail.texture = texture
@@ -94,6 +98,7 @@ func _on_explore_pressed() -> void:
 # Inline browsing mode retains the standalone card API for older screens.
 func show_levels(entries: Array[Dictionary]) -> void:
 	_inline = true
+	thumbnail.texture = null
 	custom_minimum_size.y = 0
 	$Content/ThumbnailContainer.hide()
 	explore_button.hide()
@@ -112,10 +117,11 @@ func show_levels(entries: Array[Dictionary]) -> void:
 	level_tiles.name = "LevelTiles"
 	level_tiles.add_theme_constant_override("separation", 18)
 	level_scroll.add_child(level_tiles)
+	var unlocked := ProgressManager.unlocked_levels(category_id)
 	for i in entries.size():
 		var tile := LEVEL_TILE.new()
 		level_tiles.add_child(tile)
-		tile.configure(category_id, entries[i], i)
+		tile.configure(category_id, entries[i], i, preview_scheduler, unlocked.get(str(entries[i].get("id", "")), false))
 		tile.pressed.connect(_on_level_tile_pressed.bind(tile))
 	if entries.is_empty():
 		var empty := Label.new()
