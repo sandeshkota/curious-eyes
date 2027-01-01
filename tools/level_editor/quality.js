@@ -31,7 +31,8 @@
     delete copy.placements;
     return copy;
   }
-  function rect(target,scene,placement={},spriteSize=null){
+  function rect(target,scene,placement=null,spriteSize=null){
+    placement=placement&&Object.keys(placement).length?placement:{rotation_degrees:target.rotation_degrees??0};
     const h=G.bounds(target.hitbox);
     // Same conservative declared-box rule as ReplayLayout.bounds.
     const declared=target.sprite&&Number.isFinite(target.sprite.width)&&Number.isFinite(target.sprite.height)
@@ -52,7 +53,7 @@
     const out=[],s=level.scene_size;
     for(const t of level.targets){
       const size=dimensions(t);
-      const slots=[{position:t.position},...(includeAlternates?t.placements||[]:[])];
+      const slots=[{position:t.position,rotation_degrees:t.rotation_degrees??0},...(includeAlternates?t.placements||[]:[])];
       slots.forEach((p,i)=>out.push({id:t.id,name:t.name,slot:i,shape:t.hitbox.type,rect:rect(t,s,p,size)}));
     }
     return out;

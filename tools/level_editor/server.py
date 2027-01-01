@@ -24,7 +24,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 MARKER = "CE_EDITOR_VALIDATION "
 MAX_BODY = 4 * 1024 * 1024
-STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/style.css": "style.css"}
+STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/style.css": "style.css"}
 
 
 class Problem(Exception):
@@ -427,6 +427,27 @@ class Project:
         atomic_write(self.registry, raw)
         return {"ok": True, "data": data, "version": digest(raw), "message": message}
 
+    def create_category(self, request):
+        """Add an empty category without changing any authored level."""
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            category_id = request.get("id")
+            name = request.get("name")
+            description = request.get("description", "")
+            enabled = request.get("enabled", True)
+            if not isinstance(category_id, str) or not ID.fullmatch(category_id) or category_id.lower() in {"bin", "__unregistered__", "unregistered"}:
+                raise Problem("Use a unique category ID (letters, digits, underscores or hyphens); Bin and Unregistered are reserved.")
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
+                raise Problem("Enter a category name of 1–100 characters.")
+            if not isinstance(description, str) or len(description) > 1000 or not isinstance(enabled, bool):
+                raise Problem("Invalid category description or enabled flag.")
+            if any(c["id"].lower() == category_id.lower() for c in data["categories"]):
+                raise Problem("Category ID already exists.", 409)
+            category = {"id": category_id, "name": name.strip(), "description": description.strip(), "enabled": enabled, "levels": []}
+            data["categories"].append(category)
+            return self.write_registry(snapshot, data, "Category created: " + category["name"])
+
     def move_level(self, request):
         """Transfer an existing registry entry, never rewrite the level JSON."""
         with self.lock:
@@ -764,6 +785,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.save(body))
                 elif url.path == "/api/register":
                     self.respond(p.register(body))
+                elif url.path == "/api/create-category":
+                    self.respond(p.create_category(body))
                 elif url.path == "/api/move-level":
                     self.respond(p.move_level(body))
                 elif url.path == "/api/trash-level":

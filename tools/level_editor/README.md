@@ -79,7 +79,7 @@ need them before deleting Godot's cache. Keep project content in Git.
 
 ## Editor organization (Step 66B)
 
-- **Categories & levels** shows every registry category in registry order,
+- **Categories & levels** shows every registry category in configurable display order,
   including empty and disabled categories. Unregistered saved level files appear
   separately. Click a level to open it. Missing or mismatched files are shown
   but cannot be opened.
@@ -87,8 +87,9 @@ need them before deleting Godot's cache. Keep project content in Git.
   structure relative to the configured asset directories. Nested folders are
   collapsible; direct images are in Root files. Search reveals matching folders.
 - Level details, Scene & background, Hints, Targets, Selected target, Sprite
-  and Hitbox are individually collapsible. Your disclosure choices are preserved
-  when selecting targets, editing values or switching tabs during the session.
+  and Hitbox are individually collapsible. All sections start collapsed unless
+  you configure their defaults in the editor Settings tab. Temporary disclosure
+  choices are preserved when selecting targets or editing values.
 - Select **Scene**, **Portrait** (9:16), or **Landscape** (16:9) in the View menu.
   These are editor-only viewport frames: the scene is fitted without stretching
   or cropping by default, and its native coordinates and dimensions do not change.
@@ -212,3 +213,57 @@ Use **Duplicate on canvas**, action-aware undo/redo, **Suggest best shape**,
 **Suggest all hitboxes**, **Quality & statistics**, the randomized-layout
 **Stress test**, and **Check library**. See
 [Step 74 installation, configuration and verification](../../docs/step74_editor_productivity.md).
+
+
+## Editor authoring update — rotation, categories, panel preferences, random placement
+
+- **Rotate:** select a placed object on the canvas or in Targets. The lower
+  canvas toolbar exposes left/right 15° controls, a precise angle in degrees
+  (-180 to 180), and reset to 0°. The Selected target panel also exposes the
+  angle. The sprite, hitbox, shape-edit handles, polygon vertices, quality
+  bounds and preview rotate together about the target center. Undo/Redo
+  includes rotation. Existing targets without `rotation_degrees` remain
+  unrotated. Replay slot 1 uses the authored angle; alternative slots retain
+  their own absolute angles. A newly added alternative starts at the current
+  original angle.
+- **New category:** expand Categories & levels and choose + New category.
+  Enter the name, unique ID (generated from name, editable), optional
+  description and whether it is enabled. An empty category is added to the
+  registry; existing levels are untouched. Register or move saved levels as
+  usual. Duplicate/reserved IDs are rejected. The server checks the registry
+  version, validates it with Godot, backs up the old registry, and saves
+  atomically. If the registry changed elsewhere, refresh before retrying.
+- **Settings tab:** all editor disclosure sections initially start closed.
+  Independently choose which sections start open, reorder the left sidebar
+  and right inspector using arrows, choose nested group defaults, and sort
+  category/folder displays. Apply settings immediately; Reset defaults restores
+  collapsed sections and standard order after Apply. These preferences are
+  stored in localStorage for this browser and editor origin (host/port), not in
+  game preferences, editor_config.json, or the level registry. Display ordering
+  never changes game progression order. Opening or closing an individual
+  section during a session does not change saved defaults. Searching assets
+  explicitly reveals matching folders.
+- **Place randomly:** set a background first. Expand Asset library → Objects.
+  Tick any object cards (single or multiple), optionally select all matching
+  the current search, and choose Place randomly. Selected assets are retained
+  across folder and search changes. Each image receives a unique target ID,
+  the configured default sprite size and auto-fitted hitbox. The bounded
+  placement search avoids existing original sprite/hitbox bounds, keeps
+  everything inside the scene, and either adds the whole batch or nothing.
+  Successful placement clears the selection; Undo removes the whole batch.
+  You can then move, resize or rotate targets individually and Save level.
+  The search is heuristic: a very crowded scene can fail even if a more
+  elaborate packing is possible. It does not turn on replay randomization.
+
+The editor-only implementation remains under `tools/level_editor/` and is
+excluded from the game export by the existing exclude filter. The only runtime
+changes are original target rotation validation/materialization and its node
+transform. No existing registry, levels, artwork, editor config, project
+settings or export presets are replaced by this update.
+
+Tests:
+```sh
+node --test tools/level_editor/tests/*.test.js
+python3 -m unittest discover -s tools/level_editor/tests -v
+python3 tools/run_tests.py
+```

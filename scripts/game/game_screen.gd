@@ -273,7 +273,7 @@ func create_target(data: Dictionary) -> void:
 
 	target.configure(data)
 	target.scale = Vector2.ONE * float(data.get("_placement_scale", 1.0))
-	target.rotation_degrees = float(data.get("_placement_rotation", 0.0))
+	target.rotation_degrees = float(data.get("_placement_rotation", data.get("rotation_degrees", 0.0)))
 	target.set_reduced_motion(SettingsManager.enabled("reduced_motion"))
 
 	var normalized_position := Vector2(

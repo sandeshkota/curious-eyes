@@ -74,3 +74,38 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .report-row p{margin:5px 0;font-size:12px;overflow-wrap:anywhere}
 .report-row button{font-size:12px;padding:4px 8px}
 @media(max-width:500px){.quality-results .report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Editor authoring preferences, rotation and multi-selection. */
+.library,.inspector{display:flex;flex-direction:column}
+.library>.refresh-button{order:100}
+.inspector>h2{order:-1}
+#metadata,#targetInspector{display:contents}
+.library>.panel-group,.inspector .panel-group{flex-shrink:0}
+.view-tabs{display:flex;gap:4px}
+.settings-active header>button,.settings-active header>.spacer{display:none}
+#settingsView{flex:1;overflow:auto;padding:24px clamp(16px,4vw,60px)}
+.settings-heading{display:flex;justify-content:space-between;align-items:center;gap:16px;max-width:1100px;margin:auto}
+.settings-heading h2{font-size:21px;margin:0}
+#settingsPanels{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:1100px;margin:16px auto;align-items:start}
+.settings-card{padding:16px;border:1px solid var(--line);border-radius:12px;background:white;min-width:0}
+.settings-card h3{font-size:15px;margin-top:0}
+.settings-row{display:flex;align-items:center;gap:7px;padding:7px 0;border-bottom:1px solid #edf0ea;min-height:44px}
+.settings-row label{flex:1;white-space:normal}
+.settings-row input{width:17px;height:17px;flex-shrink:0}
+.settings-row button{padding:4px 9px}
+.settings-card>label:not(.settings-row){margin-top:14px}
+.settings-actions{max-width:1100px;margin:16px auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.full-width{width:100%;white-space:normal}
+#newCategory{margin-bottom:8px}
+#categoryDescription{width:100%;display:block;margin-top:3px;padding:7px;border:1px solid var(--line);border-radius:7px;font:inherit;resize:vertical}
+.random-tools{padding:8px;border:1px solid var(--line);border-radius:8px;background:#f4f7f2;margin-bottom:9px}
+.random-tools .buttons{margin:5px 0}
+.random-tools .help{margin:5px 0 0}
+.object-asset{border:1px solid transparent;border-radius:8px;min-width:0;overflow:hidden}
+.object-asset .asset{width:100%}
+.object-asset.picked{border-color:var(--green);background:var(--soft)}
+.asset-select{display:flex;gap:4px;align-items:center;justify-content:center;padding:5px 2px;cursor:pointer;font-size:11px}
+.library .asset-select input{margin:0;width:16px;height:16px;accent-color:var(--green)}
+.rotation-tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.rotation-tools label{display:flex;align-items:center;gap:4px}
+.rotation-tools input{width:68px!important;margin:0!important;padding:4px 5px}

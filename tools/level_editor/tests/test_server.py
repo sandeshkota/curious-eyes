@@ -73,6 +73,31 @@ class EditorTests(unittest.TestCase):
         with self.assertRaises(Problem): self.project.asset_path("res://assets/objects/test.png", "background")
         (self.root / "assets/objects/link.png").symlink_to(self.root / "project.godot")
         with self.assertRaises(Problem): self.project.asset_path("res://assets/objects/link.png")
+    def test_create_category_and_register(self):
+        version = self.project.registry_data()["version"]
+        request = {"id": "new_world", "name": " New World ", "description": "New scenes", "enabled": False, "registry_version": version}
+        result = self.project.create_category(request)
+        created = result["data"]["categories"][-1]
+        self.assertEqual(created, {"id": "new_world", "name": "New World", "description": "New scenes", "enabled": False, "levels": []})
+        self.assertEqual(result["data"]["categories"][:-1], self.registry["categories"])
+        self.assertEqual(len(list(self.project.backups.rglob("*.bak"))), 1)
+        saved = self.save()
+        registered = self.project.register(self.registration(saved, "new_world"))
+        self.assertEqual(registered["data"]["categories"][-1]["levels"][0]["id"], self.data["id"])
+
+    def test_category_validation_and_stale_registry_are_atomic(self):
+        version = self.project.registry_data()["version"]
+        request = {"id": "fresh", "name": "Fresh", "registry_version": version}
+        for invalid in [{"id": "a"}, {"id": "A"}, {"id": "bin"}, {"id": "../escape"}, {"id": "__unregistered__"}, {"name": " "}, {"enabled": "true"}, {"registry_version": "stale"}]:
+            with self.assertRaises(Problem):
+                self.project.create_category({**request, **invalid})
+            self.assertEqual(self.project.registry_data()["version"], version)
+        self.errors = ["Rejected registry"]
+        with self.assertRaises(Problem):
+            self.project.create_category(request)
+        self.assertEqual(self.project.registry_data()["version"], version)
+        self.assertFalse(list(self.project.backups.rglob("*.bak")))
+
     def test_register_and_idempotency(self):
         saved = self.save()
         req = self.registration(saved)

@@ -15,7 +15,7 @@ static func number(v: Variant, lo: float, hi: float, whole: bool = false) -> boo
 	return (v is int or v is float) and is_finite(float(v)) and float(v) >= lo and float(v) <= hi and (not whole or floor(float(v)) == float(v))
 
 static func slot(target: Dictionary, index: int) -> Dictionary:
-	return {"position": target["position"], "scale": 1.0, "rotation_degrees": 0.0} if index == 0 else target["placements"][index - 1]
+	return {"position": target["position"], "scale": 1.0, "rotation_degrees": target.get("rotation_degrees", 0.0)} if index == 0 else target["placements"][index - 1]
 
 static func bounds(target: Dictionary, placement: Dictionary, size: Vector2) -> Rect2:
 	var h: Dictionary = target["hitbox"]
@@ -68,6 +68,8 @@ static func validate(level: Dictionary) -> PackedStringArray:
 	if config.has("target_count") and not number(config["target_count"], 1, level["targets"].size(), true):
 		errors.append("Randomization target_count must be between 1 and the target pool size")
 	for t in level["targets"]:
+		if not number(t.get("rotation_degrees", 0), -180, 180):
+			errors.append(str(t["id"]) + ": invalid original rotation (expected -180 to 180 degrees)")
 		var placements: Variant = t.get("placements", [])
 		if not placements is Array or placements.size() >= MAX_SLOTS:
 			errors.append(str(t["id"]) + ": placements must be an array of at most 15 alternative slots")
