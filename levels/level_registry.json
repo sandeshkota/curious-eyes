@@ -70,6 +70,20 @@
           "enabled": true
         }
       ]
+    },
+    {
+      "id": "secret",
+      "name": "Secret",
+      "description": "secrecy",
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_016",
+          "path": "res://levels/level_016.json",
+          "enabled": true
+        }
+      ],
+      "unlock_code_hash": "0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a"
     }
   ]
 }
