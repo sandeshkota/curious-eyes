@@ -8,7 +8,7 @@
     "width": 1086,
     "height": 1448
   },
-  "background": null,
+  "background": "res://assets/backgrounds/backgrounds/everyday_world/market_001.png",
   "targets": [
     {
       "id": "apple_01",
