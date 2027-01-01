@@ -710,7 +710,8 @@ function renderLevelList(){
       const remove=button("Delete category",()=>deleteCategory(original),"danger");
       edit.disabled=remove.disabled=state.busy||state.mode!=="edit";
       actions.append(edit,remove);body.append(actions);
-      if(original.unlock_code_hash)body.append(node("p","help","Code-locked world"));
+      if(original.unlock_code_hash)body.append(node("p","help","Code-locked world · excluded from Daily"));
+      else if(original.daily_challenge_enabled===false)body.append(node("p","help","Daily challenges excluded for this world"));
     }
     if(!category.items.length)body.append(node("p","empty-group","No levels"));
     for(const entry of category.items){
@@ -726,6 +727,11 @@ function renderLevelList(){
           const toggle=button(registered.enabled===false?"Enable":"Disable",()=>setLevelEnabled(original.id,registered),"level-enable");
           toggle.disabled=state.busy||state.mode!=="edit"||!!entry.missing||(entry.path===state.path&&dirty());
           row.append(toggle);
+          const daily=button(registered.daily_challenge_enabled===false?"Daily: Off":"Daily: On",()=>setLevelDaily(original.id,registered),"level-enable");
+          daily.title="Include or exclude this level from daily challenges. World and normal level eligibility still apply.";
+          daily.disabled=state.busy||state.mode!=="edit"||!!entry.missing;
+          daily.setAttribute("aria-pressed",String(registered.daily_challenge_enabled!==false));
+          row.append(daily);
         }
       }
       body.append(row);
@@ -1176,7 +1182,7 @@ function openCategory(category=null){
   $("confirmCategory").textContent=category?"Save world":"Create category";
   $("categoryName").value=category?.name||"";$("categoryId").value=category?.id||"";
   $("categoryId").disabled=!!category;
-  $("categoryDescription").value=category?.description||"";$("categoryEnabled").checked=category?.enabled!==false;
+  $("categoryDescription").value=category?.description||"";$("categoryEnabled").checked=category?.enabled!==false; $("categoryDaily").checked=category?.daily_challenge_enabled!==false;
   $("categoryCode").value="";$("categoryCode").placeholder=category?.unlock_code_hash?"Leave blank to keep existing code":"Blank = public world";
   $("removeCategoryCode").checked=false;$("removeCategoryCodeRow").hidden=!category?.unlock_code_hash;
   $("categoryStatus").textContent="";$("categoryHelp").textContent=category?"Levels and IDs are preserved. Replacing a code requires players to redeem the new code.":"Optional codes hide the world until redeemed. Use 4–64 letters, numbers, hyphens or underscores.";
@@ -1191,7 +1197,7 @@ $("confirmCategory").onclick=()=>busy(async()=>{
   $("confirmCategory").disabled=$("cancelCategory").disabled=true;
   try{
     const id=$("categoryId").value.trim();
-    const result=await api(categoryContext?"/api/update-category":"/api/create-category",{id,name:$("categoryName").value.trim(),description:$("categoryDescription").value.trim(),enabled:$("categoryEnabled").checked,unlock_code:$("categoryCode").value,clear_unlock_code:$("removeCategoryCode").checked,registry_version:state.boot.registry.version});
+    const result=await api(categoryContext?"/api/update-category":"/api/create-category",{id,name:$("categoryName").value.trim(),description:$("categoryDescription").value.trim(),enabled:$("categoryEnabled").checked,daily_challenge_enabled:$("categoryDaily").checked,unlock_code:$("categoryCode").value,clear_unlock_code:$("removeCategoryCode").checked,registry_version:state.boot.registry.version});
     state.boot.registry={data:result.data,version:result.version};
     if(!registeredCategory())state.category=id;
     $("categoryDialog").close();status(result.message,"good");
@@ -1204,6 +1210,13 @@ async function setLevelEnabled(category,entry){
   if(!enabled&&!confirm("Disable this level in the game? Existing progress and the level file are preserved."))return;
   await busy(async()=>{
     const result=await api("/api/set-level-enabled",{category,id:entry.id,path:entry.path,enabled,registry_version:state.boot.registry.version});
+    state.boot.registry={data:result.data,version:result.version};status(result.message,"good");
+  });
+}
+async function setLevelDaily(category,entry){
+  if(state.busy||state.mode!=="edit")return;
+  await busy(async()=>{
+    const result=await api("/api/set-level-daily",{category,id:entry.id,path:entry.path,daily_challenge_enabled:entry.daily_challenge_enabled===false,registry_version:state.boot.registry.version});
     state.boot.registry={data:result.data,version:result.version};status(result.message,"good");
   });
 }

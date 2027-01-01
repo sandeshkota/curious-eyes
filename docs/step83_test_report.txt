@@ -1,0 +1,59 @@
+CURIOUS EYES — STEP 83 FINAL VERIFICATION
+
+Godot suites using frozen regression content:
+Suite                            Passed  Total   Status
+accessibility_comfort                67     67     PASS
+audio_system                         50     50     PASS
+branding                             26     26     PASS
+category_completion                  32     32     PASS
+category_selection                   38     38     PASS
+daily_challenges                     80     80     PASS
+difficulty_sessions                  73     73     PASS
+editor_rotation                      18     18     PASS
+gameplay_async                       36     36     PASS
+gameplay_back                        36     36     PASS
+gameplay_back_layout                 23     23     PASS
+gameplay_lifecycle                   42     42     PASS
+gameplay_memory                      12     12     PASS
+gameplay_modes                       53     53     PASS
+gameplay_progression                 48     48     PASS
+gameplay_zoom                        36     36     PASS
+hint_system                          87     87     PASS
+home_screen                          48     48     PASS
+level_loader                         17     17     PASS
+level_selection                      38     38     PASS
+level_validator                      19     19     PASS
+mobile_presentation                  42     42     PASS
+multi_level                          68     68     PASS
+navigation_manager                   56     56     PASS
+onboarding_about                     65     65     PASS
+performance                          35     35     PASS
+persistent_progress                  16     16     PASS
+player_settings                      20     20     PASS
+registry_validator                   14     14     PASS
+replay_layout                        43     43     PASS
+reset_saved_progress                 34     34     PASS
+rewards                             116    116     PASS
+scene_decorations                    34     34     PASS
+tap_feedback                         55     55     PASS
+target_validator                     26     26     PASS
+ui_refinement                        59     59     PASS
+world_access_back                    43     43     PASS
+
+Godot: 1605/1605 across 37 suites, zero script errors.
+JavaScript: 58/58.
+Python: 68/68.
+Total: 1731/1731.
+Editor export exclusion: passed (current Web preset).
+Editor static UI/API wiring and JS syntax: passed.
+
+Verification note: the complete first run passed 1,597 Godot assertions.
+After additional safety checks and new assertions were added, one daily
+fixture assertion failed because only one frozen level had a background.
+The test was revised to create two isolated illustrated fixtures, and the
+final daily suite was rerun separately. The table above combines the
+36 unaffected suite results from the last full runtime regression run
+with the final 80-assertion daily suite on the same runtime code.
+
+Not verified: physical-device visual rendering, live editor browser interaction,
+Android APK or Web export build. Manual checks are listed in the installation guide.

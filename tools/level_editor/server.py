@@ -688,7 +688,12 @@ class Project:
                 raise Problem("Enter a category name of 1–100 characters.")
             if not isinstance(description, str) or len(description) > 1000 or not isinstance(enabled, bool):
                 raise Problem("Invalid category description or enabled flag.")
+            daily_enabled = request.get("daily_challenge_enabled", category.get("daily_challenge_enabled", True))
+            if not isinstance(daily_enabled, bool):
+                raise Problem("Daily challenge eligibility must be boolean.")
             category.update(name=name.strip(), description=description.strip(), enabled=enabled)
+            if "daily_challenge_enabled" in request:
+                category["daily_challenge_enabled"] = daily_enabled
             self.apply_world_code(data, category, request)
             return self.write_registry(snapshot, data, "Category updated.")
 
@@ -729,6 +734,23 @@ class Project:
             entry["enabled"] = enabled
             return self.write_registry(snapshot, data, "Level enabled." if enabled else "Level disabled.", level=level)
 
+    def set_level_daily(self, request):
+        """Toggle daily eligibility without enabling, moving or rewriting a level."""
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            category = next((c for c in data["categories"] if c["id"] == request.get("category")), None)
+            if category is None:
+                raise Problem("Category no longer exists.", 404)
+            entry = next((e for e in category["levels"] if e["id"] == request.get("id") and e["path"] == request.get("path")), None)
+            if entry is None:
+                raise Problem("Level registration no longer matches. Refresh and retry.", 409)
+            eligible = request.get("daily_challenge_enabled")
+            if not isinstance(eligible, bool):
+                raise Problem("Daily challenge eligibility must be boolean.")
+            entry["daily_challenge_enabled"] = eligible
+            return self.write_registry(snapshot, data, "Daily challenge eligibility updated.")
+
     def create_category(self, request):
         """Add an empty category without changing any authored level."""
         with self.lock:
@@ -746,7 +768,12 @@ class Project:
                 raise Problem("Invalid category description or enabled flag.")
             if any(c["id"].lower() == category_id.lower() for c in data["categories"]):
                 raise Problem("Category ID already exists.", 409)
+            daily_enabled = request.get("daily_challenge_enabled", True)
+            if not isinstance(daily_enabled, bool):
+                raise Problem("Daily challenge eligibility must be boolean.")
             category = {"id": category_id, "name": name.strip(), "description": description.strip(), "enabled": enabled, "levels": []}
+            if "daily_challenge_enabled" in request:
+                category["daily_challenge_enabled"] = daily_enabled
             self.apply_world_code(data, category, request)
             data["categories"].append(category)
             return self.write_registry(snapshot, data, "Category created: " + category["name"])
@@ -1110,6 +1137,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.delete_category(body))
                 elif url.path == "/api/set-level-enabled":
                     self.respond(p.set_level_enabled(body))
+                elif url.path == "/api/set-level-daily":
+                    self.respond(p.set_level_daily(body))
                 elif url.path == "/api/move-level":
                     self.respond(p.move_level(body))
                 elif url.path == "/api/trash-level":

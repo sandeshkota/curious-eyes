@@ -7,6 +7,8 @@ signal leave_requested
 signal categories_requested
 var categories_button: Button
 var mode_leave_button: Button
+var personal_record_label: Label
+const STATS = preload("res://scripts/core/player_statistics.gd")
 
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
@@ -39,6 +41,15 @@ func _ready() -> void:
 	
 	_configure_layout()
 	_configure_styles()
+	personal_record_label = Label.new()
+	personal_record_label.name = "PersonalRecordLabel"
+	personal_record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	personal_record_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	personal_record_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_style_label(personal_record_label, 26, Color("#637E4B"))
+	content.add_child(personal_record_label)
+	content.move_child(personal_record_label, reward_message_label.get_index() + 1)
+	personal_record_label.hide()
 
 	replay_button.pressed.connect(_on_replay_pressed)
 	next_level_button.pressed.connect(_on_next_level_pressed)
@@ -297,6 +308,9 @@ func _on_next_level_pressed() -> void:
 
 
 func reset_overlay() -> void:
+	if is_instance_valid(personal_record_label):
+		personal_record_label.hide()
+		personal_record_label.text = ""
 	stars.show()
 	if is_instance_valid(categories_button):
 		categories_button.hide()
@@ -304,6 +318,8 @@ func reset_overlay() -> void:
 		mode_leave_button.hide()
 	stars.texture = original_stars_texture
 	title_label.text = "Level Complete!"
+	title_label.add_theme_font_size_override("font_size", 46)
+	title_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	
 	status_label.text = ""
 	status_label.hide()
@@ -314,6 +330,8 @@ func reset_overlay() -> void:
 	next_level_button.text = "Next Level"
 
 	replay_button.text = "Replay"
+	if is_instance_valid(mode_leave_button):
+		mode_leave_button.text = "Back"
 	
 	overlay_session_id += 1
 
@@ -392,3 +410,37 @@ func show_mode_failure(title: String, found: int, total: int, saved: bool) -> vo
 	replay_button.text = "Try again"
 	mode_leave_button.show()
 	show()
+
+func show_daily_completion(target_count: int, day: String, elapsed: String, result: Dictionary) -> void:
+	show_completion(target_count, false)
+	title_label.text = "Daily Challenge\nComplete!"
+	title_label.add_theme_font_size_override("font_size", 38)
+	title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status_label.text = day + " · " + elapsed
+	status_label.show()
+	next_level_button.hide()
+	categories_button.hide()
+	mode_leave_button.text = "Back to Daily Challenge"
+	mode_leave_button.show()
+	replay_button.text = "Replay Challenge"
+	var lines: PackedStringArray = []
+	if not result.get("save_ok", false):
+		lines.append("Couldn't save yet. Try again before leaving.")
+	elif result.get("new_day", false):
+		lines.append("Daily completion recorded!")
+	else:
+		lines.append("Today's reward was already collected.")
+	for badge in result.get("daily_badges", []):
+		lines.append("New badge: " + str(badge))
+	reward_message_label.text = "\n".join(lines)
+	reward_message_label.show()
+
+
+func show_personal_record(result: Dictionary) -> void:
+	if not STATS.CONFIG.get("enabled") or not STATS.CONFIG.get("show_personal_best_on_completion") or not result.get("save_ok", false):
+		return
+	var record: Dictionary = result.get("statistics", {})
+	if record.get("first_record", false) or record.get("personal_best", false):
+		personal_record_label.text = "Personal record set!" if record.get("first_record", false) else "New personal best!"
+		personal_record_label.show()
+		preload("res://scripts/ui/ui_style.gd").apply_theme(self)

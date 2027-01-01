@@ -65,6 +65,50 @@ class EditorTests(unittest.TestCase):
                                                 "clear_unlock_code": True, "registry_version": self.token()})
         self.assertNotIn("unlock_code_hash", cleared["data"]["categories"][-1])
 
+    def test_daily_category_configuration_and_backward_compatibility(self):
+        create = {"id": "daily_world", "name": "Daily World", "enabled": True, "registry_version": self.token()}
+        with self.assertRaises(Problem):
+            self.project.create_category({**create, "daily_challenge_enabled": "false"})
+        created = self.project.create_category({**create, "daily_challenge_enabled": False})
+        self.assertFalse(created["data"]["categories"][-1]["daily_challenge_enabled"])
+        update = {"id": "daily_world", "name": "Edited", "enabled": True, "registry_version": self.token()}
+        old_client = self.project.update_category(update)
+        self.assertFalse(old_client["data"]["categories"][-1]["daily_challenge_enabled"])
+        with self.assertRaises(Problem):
+            self.project.update_category({**update, "daily_challenge_enabled": True})
+        with self.assertRaises(Problem):
+            self.project.update_category({**update, "registry_version": self.token(), "daily_challenge_enabled": 1})
+        result = self.project.update_category({**update, "registry_version": self.token(), "daily_challenge_enabled": True})
+        self.assertTrue(result["data"]["categories"][-1]["daily_challenge_enabled"])
+
+    def test_daily_level_eligibility_preserves_content_and_enabled_flag(self):
+        saved = self.save()
+        self.project.register({**self.registration(saved), "enabled": False})
+        path = self.project.level_path(saved["path"])
+        original = path.read_bytes()
+        request = {"category": "a", "id": self.data["id"], "path": saved["path"],
+                   "daily_challenge_enabled": False, "registry_version": self.token()}
+        result = self.project.set_level_daily(request)
+        entry = result["data"]["categories"][0]["levels"][0]
+        self.assertFalse(entry["daily_challenge_enabled"])
+        self.assertFalse(entry["enabled"])
+        self.assertEqual(path.read_bytes(), original)
+        before = self.project.registry_data()
+        for bad in [{"registry_version": "stale"}, {"id": "wrong"}, {"category": "missing"},
+                    {"path": "res://levels/wrong.json"}, {"daily_challenge_enabled": 1}]:
+            with self.assertRaises(Problem):
+                self.project.set_level_daily({**request, "registry_version": self.token(), **bad})
+            self.assertEqual(self.project.registry_data(), before)
+        self.errors = ["Rejected registry"]
+        with self.assertRaises(Problem):
+            self.project.set_level_daily({**request, "registry_version": self.token(), "daily_challenge_enabled": True})
+        self.assertEqual(self.project.registry_data(), before)
+        self.errors = []
+        result = self.project.set_level_daily({**request, "registry_version": self.token(), "daily_challenge_enabled": True})
+        self.assertTrue(result["data"]["categories"][0]["levels"][0]["daily_challenge_enabled"])
+        self.assertFalse(result["data"]["categories"][0]["levels"][0]["enabled"])
+        self.assertEqual(path.read_bytes(), original)
+
     def test_enable_disable_and_delete_category_preserve_level_files(self):
         saved = self.save()
         self.project.register({**self.registration(saved), "enabled": False})

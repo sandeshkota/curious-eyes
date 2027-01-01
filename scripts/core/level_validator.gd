@@ -103,6 +103,9 @@ static func _validate_category(
 	else:
 		errors.append(context + ": Enabled must be a boolean")
 
+	if category.has("daily_challenge_enabled") and not category["daily_challenge_enabled"] is bool:
+		errors.append(context + ": Daily challenge eligibility must be a boolean")
+
 	if category.has("description"):
 		if not category["description"] is String:
 			errors.append(context + ": Invalid description")
@@ -171,6 +174,9 @@ static func _validate_level_entry(
 		enabled = enabled_value
 	else:
 		errors.append(context + ": Enabled must be a boolean")
+
+	if level.has("daily_challenge_enabled") and not level["daily_challenge_enabled"] is bool:
+		errors.append(context + ": Daily challenge eligibility must be a boolean")
 
 	var path = level.get("path", null)
 

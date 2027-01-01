@@ -1,6 +1,11 @@
 extends Node
 
 signal progress_changed
+const STATS = preload("res://scripts/core/player_statistics.gd")
+var statistics: Dictionary = STATS.empty()
+const DAILY_TEXTURES = preload("res://scripts/core/texture_service.gd")
+const DAILY = preload("res://scripts/core/daily_challenge.gd")
+var daily_data: Dictionary = DAILY.normalize({})
 const CONFIG = preload("res://resources/game_config.tres")
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
@@ -25,6 +30,8 @@ func reload_progress() -> void:
 	completed.clear()
 	unfinished.clear()
 	mode_results.clear()
+	daily_data = DAILY.normalize({})
+	statistics = STATS.empty()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
@@ -32,6 +39,8 @@ func reload_progress() -> void:
 		var saved: Dictionary = SaveManager.load_progress()
 		unfinished = saved.get("unfinished", {}).duplicate(true)
 		mode_results = saved.get("mode_results", {}).duplicate(true)
+		daily_data = DAILY.normalize(saved.get("daily", {}))
+		statistics = STATS.normalize(saved.get("statistics", {}))
 		for id in saved.get("completed", []):
 			completed[id] = true
 		for id in saved.get("earned_worlds", []):
@@ -40,6 +49,7 @@ func reload_progress() -> void:
 			earned_badges[id] = true
 	# Backfill rewards for players upgrading from the old v1 format.
 	_reconcile_rewards()
+	_reconcile_daily_rewards()
 	progress_changed.emit()
 	if bool(CONFIG.get("automatic_progress_save")):
 		flush_progress()
@@ -133,6 +143,7 @@ func mark_completed_with_rewards(category_id: String, level_id: String, gameplay
 			result["mode_badge"] = MODES.rules(gameplay_mode)["label"] + " Master"
 		mode_results[gameplay_mode] = data
 		dirty = true
+	result["statistics"] = _record_attempt(stats, level_id, gameplay_mode, true)
 	var delta := _reconcile_rewards()
 	result["worlds_earned"] = delta["worlds_earned"]
 	result["badges_earned"] = delta["badges_earned"]
@@ -168,7 +179,7 @@ func flush_progress() -> bool:
 	# their original in-memory behavior and cannot write the real player save.
 	if OS.get_cmdline_args().has("--script") and (not _test_session_disk_writes or not SaveManager.save_path.begins_with("user://test_step7172_")):
 		return true
-	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished, mode_results):
+	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished, mode_results, daily_data, statistics):
 		dirty = false
 		return true
 	return false
@@ -297,6 +308,8 @@ func reset_progress() -> bool:
 	completed.clear()
 	unfinished.clear()
 	mode_results.clear()
+	daily_data = DAILY.normalize({})
+	statistics = STATS.empty()
 	earned_worlds.clear()
 	earned_badges.clear()
 	dirty = false
@@ -370,3 +383,141 @@ func latest_unfinished() -> Dictionary:
 				newest = float(row["updated"])
 				best = {"category_id": cid, "level_id": id}
 	return best
+
+
+# Daily challenges share atomic storage and reset, but never campaign credit,
+# level selection, world trophies, ordinary sessions or gameplay mode records.
+func daily_context(day: String = "") -> Dictionary:
+	day = DAILY.today() if day.is_empty() else day
+	var pinned: Dictionary = daily_data["history"].get(day, {})
+	if pinned.is_empty() and daily_data["active"].get("day") == day:
+		pinned = daily_data["active"]
+	DAILY_TEXTURES.begin_level_batch()
+	var result := DAILY.choose(day, LevelManager.get_categories(false), pinned)
+	DAILY_TEXTURES.end_level_batch()
+	return result
+
+
+func begin_daily(context: Dictionary) -> bool:
+	var meta := DAILY.metadata(context)
+	if meta.is_empty() or not DAILY.CONFIG.enabled:
+		return false
+	if daily_data["history"].has(meta["day"]):
+		return daily_data["history"][meta["day"]]["signature"] == meta["signature"]
+	var active: Dictionary = daily_data["active"]
+	if active.get("day") == meta["day"]:
+		return active.get("signature") == meta["signature"] and flush_progress()
+	var previous := active.duplicate(true)
+	var was_dirty := dirty
+	meta["session"] = {}
+	daily_data["active"] = meta
+	dirty = true
+	if not flush_progress():
+		daily_data["active"] = previous
+		dirty = was_dirty
+		return false
+	progress_changed.emit()
+	return true
+
+
+func daily_session(context: Dictionary) -> Dictionary:
+	var active: Dictionary = daily_data["active"]
+	if active.get("day") != context.get("day") or active.get("signature") != context.get("signature"):
+		return {}
+	return DAILY.matching_session(context, active.get("session", {}))
+
+
+func record_daily_session(context: Dictionary, row: Dictionary) -> bool:
+	var active: Dictionary = daily_data["active"]
+	if active.get("day") != context.get("day") or active.get("signature") != context.get("signature"):
+		return false
+	var checked := DAILY.matching_session(context, row)
+	if checked.is_empty():
+		return false
+	active["session"] = checked
+	dirty = true
+	return flush_progress() if bool(CONFIG.automatic_progress_save) else true
+
+
+func discard_daily_session(context: Dictionary) -> bool:
+	var active: Dictionary = daily_data["active"]
+	if active.get("day") != context.get("day") or active.get("signature") != context.get("signature"):
+		return true
+	var old: Dictionary = active.get("session", {})
+	var was_dirty := dirty
+	active["session"] = {}
+	dirty = true
+	if not flush_progress():
+		active["session"] = old
+		dirty = was_dirty
+		return false
+	return true
+
+
+func complete_daily(context: Dictionary, stats: Dictionary) -> Dictionary:
+	var meta := DAILY.metadata(context)
+	if meta.is_empty():
+		return {"accepted": false, "save_ok": false}
+	var day: String = meta["day"]
+	var history: Dictionary = daily_data["history"]
+	if history.has(day):
+		if history[day]["signature"] != meta["signature"]:
+			return {"accepted": false, "save_ok": false}
+		var recorded := _record_attempt(stats, meta["level_id"], "daily", true, day, meta["signature"])
+		if not recorded.is_empty():
+			progress_changed.emit()
+		return {"accepted": true, "new_day": false, "save_ok": flush_progress(), "daily_badges": [], "statistics": recorded}
+	var active: Dictionary = daily_data["active"]
+	if active.get("day") != day or active.get("signature") != meta["signature"]:
+		return {"accepted": false, "save_ok": false}
+	meta.merge({"elapsed": clampf(float(stats.get("elapsed", 0)), 0, 1.0e12), "misses": clampi(int(stats.get("misses", 0)), 0, 1000000000), "hints": clampi(int(stats.get("hints", 0)), 0, 20)})
+	history[day] = meta
+	daily_data["active"] = {}
+	var recorded := _record_attempt(stats, meta["level_id"], "daily", true, day, meta["signature"])
+	var earned := _reconcile_daily_rewards()
+	dirty = true
+	progress_changed.emit()
+	return {"accepted": true, "new_day": true, "save_ok": flush_progress(), "daily_badges": earned, "statistics": recorded}
+
+
+func _reconcile_daily_rewards() -> Array[String]:
+	var earned: Array[String] = []
+	if DAILY.CONFIG.rewards_enabled and REWARD_CATALOG.enabled():
+		for badge in DAILY.badge_rows(daily_data, DAILY.today()):
+			if not badge["earned"] and badge["progress"] >= badge["goal"]:
+				daily_data["badges"].append(badge["id"])
+				earned.append(badge["title"])
+	if not earned.is_empty():
+		dirty = true
+	return earned
+
+
+# Explicit terminal gameplay data only. Legacy progress APIs never invent
+# discoveries, accuracy, elapsed time or hints for historical completions.
+func _record_attempt(stats: Dictionary, level_id: String, mode: String, won: bool, day: String = "", signature: String = "") -> Dictionary:
+	var row: Variant = stats.get("attempt")
+	if not row is Dictionary or not STATS.valid_attempt(row, won) or row["level_id"] != level_id or row["mode"] != mode or row["day"] != day:
+		return {}
+	if not signature.is_empty() and row.get("signature") != signature:
+		return {}
+	var result := STATS.add_attempt(statistics, row, won)
+	if not result.is_empty():
+		dirty = true
+	return result
+
+
+func record_failed_attempt(category_id: String, level_id: String, mode: String, stats: Dictionary, clear_session: bool) -> bool:
+	var valid := false
+	for entry in LevelManager.get_levels(category_id, true):
+		if entry.get("id") == level_id:
+			valid = true
+			break
+	if valid and MODES.valid_mode(mode):
+		var recorded := _record_attempt(stats, level_id, mode, false)
+		if not recorded.is_empty():
+			progress_changed.emit()
+	if clear_session and unfinished.erase(SESSION_CODEC.key(level_id, mode)):
+		dirty = true
+	# Keep the finished run and removed session pending in memory if saving
+	# fails. Retrying the flush never adds a second attempt.
+	return flush_progress()

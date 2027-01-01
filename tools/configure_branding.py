@@ -87,6 +87,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--check", action="store_true", help="Check only; never write.")
+    parser.add_argument("--require-platform", choices=["Web", "Android"], action="append", default=[],
+                        help="Fail if a required export platform is missing (repeatable).")
     args = parser.parse_args()
     root = args.project.resolve()
     assets = set(ICONS.values()) | {
@@ -101,6 +103,7 @@ def main():
         parser.error(f"No project.godot at {root}")
     current = project.read_text(encoding="utf-8")
     changes = [(project, current, update_project(current))]
+    android_count = web_count = 0
     presets = root / "export_presets.cfg"
     if presets.is_file():
         current = presets.read_text(encoding="utf-8")
@@ -111,6 +114,10 @@ def main():
             print("No Android preset in this project yet. Run again after adding one.")
     else:
         print("No export presets. Run again after creating your presets.")
+    counts = {"Android": android_count, "Web": web_count}
+    for platform in args.require_platform:
+        if counts[platform] == 0:
+            parser.error(f"Required {platform} export preset is missing. No changes made.")
     pending = [(path, new) for path, old, new in changes if old != new]
     if args.check:
         print("Brand settings need updating." if pending else "Brand settings up to date.")

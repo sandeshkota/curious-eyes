@@ -7,6 +7,12 @@ const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 var home_art: TextureRect
+const DAILY = preload("res://scripts/core/daily_challenge.gd")
+var daily_button: Button
+var statistics_button: Button
+const STATS = preload("res://scripts/core/player_statistics.gd")
+var _daily_label_day: String = ""
+var _daily_clock_age := 0.0
 var close_app_button: Button
 var close_popup: Control
 const MODAL_CARD = preload("res://scripts/ui/modal_card.gd")
@@ -60,6 +66,8 @@ func _ready() -> void:
 	play_button.get_parent().move_child(mode_selector, 0)
 	mode_selector.mode_changed.connect(func(): play_button.text = _play_label())
 
+	_build_daily_option()
+	_build_statistics_option()
 	_build_exit_option()
 	_configure_footer()
 
@@ -389,3 +397,62 @@ func handle_system_back() -> void:
 		close_popup.dismiss()
 	else:
 		_request_close()
+
+func _build_daily_option() -> void:
+	daily_button = Button.new()
+	daily_button.name = "DailyChallengeButton"
+	daily_button.custom_minimum_size.y = 100
+	daily_button.add_theme_font_size_override("font_size", 34)
+	UI_STYLE.apply_secondary_button(daily_button)
+	play_button.get_parent().add_child(daily_button)
+	play_button.get_parent().move_child(daily_button, play_button.get_index() + 1)
+	daily_button.visible = DAILY.CONFIG.enabled
+	_refresh_daily_button()
+	daily_button.pressed.connect(_on_daily_pressed)
+
+
+func _refresh_daily_button() -> void:
+	_daily_label_day = DAILY.today()
+	var completed: bool = ProgressManager.daily_data["history"].has(_daily_label_day)
+	daily_button.text = "Daily Challenge · Done" if completed else "Daily Challenge"
+	daily_button.accessibility_name = daily_button.text
+
+
+func _on_daily_pressed() -> void:
+	if not DAILY.CONFIG.enabled or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+		return
+	_clear_status()
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_DAILY):
+		status_label.text = "Couldn't open Daily Challenge. Try again!"
+		status_label.show()
+
+
+func _process(delta: float) -> void:
+	_daily_clock_age += delta
+	if _daily_clock_age >= 2.0:
+		_daily_clock_age = 0.0
+		if is_instance_valid(daily_button) and _daily_label_day != DAILY.today():
+			_refresh_daily_button()
+
+func _build_statistics_option() -> void:
+	statistics_button = Button.new()
+	statistics_button.name = "StatisticsButton"
+	statistics_button.text = "My Stats"
+	statistics_button.accessibility_name = "My statistics and personal records"
+	statistics_button.custom_minimum_size = Vector2(270, 96)
+	statistics_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	statistics_button.add_theme_font_size_override("font_size", 30)
+	UI_STYLE.apply_secondary_button(statistics_button)
+	about_button.get_parent().add_child(statistics_button)
+	about_button.get_parent().move_child(statistics_button, about_button.get_index())
+	statistics_button.visible = STATS.CONFIG.get("enabled")
+	statistics_button.pressed.connect(_on_statistics_pressed)
+
+
+func _on_statistics_pressed() -> void:
+	if not STATS.CONFIG.get("enabled") or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+		return
+	_clear_status()
+	if not NavigationManager.navigate_to(NavigationManager.SCREEN_STATISTICS):
+		status_label.text = "Couldn't open My Stats. Try again!"
+		status_label.show()

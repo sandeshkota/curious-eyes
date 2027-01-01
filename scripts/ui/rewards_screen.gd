@@ -20,6 +20,7 @@ const CHECKMARK = preload("res://assets/ui/icons/checkmark.svg")
 var summary_values: Dictionary = {}
 var world_cards: Dictionary = {}
 var achievement_cards: Dictionary = {}
+const DAILY = preload("res://scripts/core/daily_challenge.gd")
 const MODES = preload("res://resources/gameplay_modes.tres")
 var mode_list: VBoxContainer
 var _single_star: AtlasTexture
@@ -116,6 +117,18 @@ func refresh() -> void:
 		var state := "Master badge earned!" if earned else ("%d/%d for Master badge" % [mini(progress, goal), goal] if goal > 0 else "Played")
 		var card := _make_card(str(rules["label"]), description, state, progress, maxi(1, goal), earned, CHECKMARK, Color("#F4DFAA"))
 		mode_list.add_child(card["panel"])
+	# Separate daily achievements from campaign totals.
+	if (DAILY.CONFIG.enabled and DAILY.CONFIG.rewards_enabled) or not ProgressManager.daily_data["badges"].is_empty():
+		mode_list.add_child(_label("Daily Challenges", 40, UI_STYLE.TEXT_PRIMARY))
+		for daily_badge in DAILY.badge_rows(ProgressManager.daily_data, DAILY.today()):
+			var earned: bool = daily_badge["earned"]
+			if not DAILY.CONFIG.rewards_enabled and not earned:
+				continue
+			var goal: int = daily_badge["goal"]
+			var progress: int = daily_badge["progress"]
+			var description := "Complete %d daily challenges." % goal if daily_badge["metric"] == "days" else "Complete challenges on %d consecutive days." % goal
+			var card := _make_card(daily_badge["title"], description, "Earned!" if earned else "%d/%d" % [progress, goal], progress, goal, earned, CHECKMARK, Color("#F4DFAA"))
+			mode_list.add_child(card["panel"])
 	# Preserve the user's position when live data is refreshed.
 	scroll.set_deferred("scroll_vertical", previous_scroll)
 	UI_STYLE.apply_theme(self)

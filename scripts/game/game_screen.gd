@@ -18,6 +18,7 @@ var _layout_update_pending: bool = false
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
+const STATS = preload("res://scripts/core/player_statistics.gd")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
 const DECORATIONS = preload("res://scripts/core/decoration_layout.gd")
@@ -34,6 +35,8 @@ var memory_remaining: float = 0.0
 var mode_failed: bool = false
 var mode_status: Label
 var _last_layouts: Dictionary = {}
+var daily_context: Dictionary = {}
+const DAILY = preload("res://scripts/core/daily_challenge.gd")
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const COMFORT_REMINDER = preload("res://scripts/ui/comfort_reminder.gd")
 
@@ -97,6 +100,8 @@ var _exit_input_was_enabled: bool = false
 	
 func _ready() -> void:
 	print("Game Screen initialised: ", get_instance_id())
+	if scene_file_path == NavigationManager.GAME_SCREEN_PATH:
+		daily_context = NavigationManager.take_daily_context()
 	_base_touch_target = target_input_controller.minimum_touch_target
 	_base_touch_padding = target_input_controller.maximum_touch_padding
 	_configure_exit_controls()
@@ -217,7 +222,7 @@ func _apply_validated_level(new_level: Dictionary, saved: Dictionary = {}, reque
 func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, requested_mode: String = "") -> bool:
 	var selected_mode := _resolve_gameplay_mode(requested_mode)
 	var original_level := new_level
-	if _uses_player_difficulty():
+	if _uses_player_difficulty() and daily_context.is_empty():
 		new_level = MODES.effective_level(new_level, selected_mode)
 	var layout: Dictionary = saved.get("layout", {})
 	if REPLAY.enabled(new_level):
@@ -225,7 +230,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 			layout = REPLAY.generate(new_level, randi(), _last_layouts.get(new_level["id"], {}))
 		if not REPLAY.valid_layout(new_level, layout):
 			return false
-	var mode: String = saved.get("mode", SettingsManager.difficulty_mode if _uses_player_difficulty() else "original")
+	var mode: String = saved.get("mode", SettingsManager.difficulty_mode if _uses_player_difficulty() and daily_context.is_empty() else "original")
 	# Remove the previous level and reset state.
 
 	_unload_level()
@@ -237,6 +242,8 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 	mode_rules = MODES.rules(gameplay_mode)
 	if not _uses_player_difficulty():
 		mode_rules.merge({"target_count": 0, "hint_limit": -1, "time_limit_seconds": 0, "memory_seconds": 0, "miss_penalty_seconds": 0, "miss_limit": 0}, true)
+	if not daily_context.is_empty():
+		mode_rules.merge({"label": "Daily Challenge", "campaign_credit": false, "target_count": 0, "hint_limit": int(new_level["hint_limit"]), "time_limit_seconds": 0, "memory_seconds": 0, "miss_penalty_seconds": 0, "miss_limit": 0}, true)
 	memory_remaining = float(mode_rules["memory_seconds"])
 	session_layout = layout
 	session_mode = mode
@@ -274,6 +281,9 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 		total_targets
 	)
 
+	if not daily_context.is_empty():
+		top_bar.level_number.text = "Daily · " + str(daily_context["day"])
+
 	target_tray.populate(targets)
 	target_tray.configure_mode(gameplay_mode, targets)
 
@@ -295,6 +305,9 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 	hint_controller.reset_session(current_level, session_mode, int(mode_rules["hint_limit"]))
 	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
 	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode, gameplay_mode) if _session_enabled else ""
+	if not daily_context.is_empty():
+		_session_enabled = _supports_sessions() and not ProgressManager.daily_data["history"].has(daily_context["day"])
+		_session_fingerprint = str(daily_context["signature"]) if _session_enabled else ""
 	back_button.text = "Back"
 	_sync_mode_ui()
 	UI_STYLE.apply_theme(self)
@@ -538,9 +551,12 @@ func _complete_level() -> void:
 	# Capture this completion's reward delta before asynchronous UI effects.
 	# The session guard below prevents rewards appearing on a later replay.
 	var rewards: Dictionary = {}
-	if current_level.get("id") == LevelManager.get_current_level_id():
+	var attempt := _terminal_statistics()
+	if not daily_context.is_empty():
+		rewards = ProgressManager.complete_daily(daily_context, {"elapsed": elapsed_seconds, "misses": misses, "hints": hint_controller.hints_used, "attempt": attempt})
+	elif current_level.get("id") == LevelManager.get_current_level_id():
 		rewards = ProgressManager.mark_completed_with_rewards(
-			LevelManager.get_current_category_id(), LevelManager.get_current_level_id(), gameplay_mode, {"elapsed": elapsed_seconds, "misses": misses}
+			LevelManager.get_current_category_id(), LevelManager.get_current_level_id(), gameplay_mode, {"elapsed": elapsed_seconds, "misses": misses, "attempt": attempt}
 		)
 
 	completion_state = _determine_completion_state()
@@ -572,8 +588,13 @@ func _complete_level() -> void:
 	tap_feedback_controller.clear_feedback()
 	# A newly earned achievement or trophy uses the special reward cue instead
 	# of layering it over the ordinary completion sound.
-	var earned_reward: bool = not rewards.get("badges_earned", []).is_empty() or not rewards.get("worlds_earned", []).is_empty() or rewards.has("mode_badge")
+	var earned_reward: bool = not rewards.get("badges_earned", []).is_empty() or not rewards.get("worlds_earned", []).is_empty() or rewards.has("mode_badge") or not rewards.get("daily_badges", []).is_empty()
 	SettingsManager.play_effect("reward" if earned_reward else "complete")
+
+	if not daily_context.is_empty():
+		completion_overlay.show_daily_completion(total_targets, daily_context["day"], MODES.time_text(elapsed_seconds), rewards)
+		completion_overlay.show_personal_record(rewards)
+		return
 
 	if is_category_completed():
 
@@ -599,11 +620,23 @@ func _complete_level() -> void:
 
 	if gameplay_mode != "classic":
 		completion_overlay.show_mode_result(str(mode_rules["label"]), MODES.time_text(elapsed_seconds), misses)
+	completion_overlay.show_personal_record(rewards)
 
 
 func _on_replay_requested() -> void:
 
 	print("Replay requested")
+	if (is_level_completed or mode_failed) and not _flush_finished_attempt():
+		completion_overlay.replay_button.disabled = false
+		completion_overlay.next_level_button.disabled = not _mode_has_next() or mode_failed
+		return
+	if not daily_context.is_empty():
+		if not ProgressManager.discard_daily_session(daily_context):
+			completion_overlay.replay_button.disabled = false
+			completion_overlay.status_label.text = "Couldn't save. Try again."
+			return
+		_load_selected_level(false, "classic")
+		return
 
 	if not ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode):
 		completion_overlay.replay_button.disabled = false
@@ -613,6 +646,14 @@ func _on_replay_requested() -> void:
 	_load_selected_level(false, gameplay_mode)
 
 func _load_selected_level(resume_saved: bool = true, requested_mode: String = "") -> bool:
+	if not daily_context.is_empty():
+		var daily_saved: Dictionary = ProgressManager.daily_session(daily_context) if resume_saved else {}
+		if not _apply_validated_level(daily_context["level"], daily_saved, "classic"):
+			_show_loading_error()
+			return false
+		_restore_saved_session(daily_saved)
+		error_overlay.reset_overlay()
+		return true
 
 	if not LevelManager.is_registry_loaded():
 
@@ -779,6 +820,8 @@ func switch_level(
 	requested_mode: String = ""
 ) -> bool:
 
+	if not daily_context.is_empty():
+		return false
 	var previous_category_id: String = \
 		LevelManager.get_current_category_id()
 
@@ -840,6 +883,10 @@ func _on_next_level_requested() -> void:
 	if error_overlay.visible:
 		return
 
+	if not _flush_finished_attempt():
+		completion_overlay.next_level_button.disabled = false
+		completion_overlay.replay_button.disabled = false
+		return
 	var category_id: String = \
 		LevelManager.get_current_category_id()
 
@@ -891,6 +938,8 @@ func _on_next_level_requested() -> void:
 
 
 func _determine_completion_state() -> CompletionState:
+	if not daily_context.is_empty():
+		return CompletionState.LEVEL_COMPLETED
 
 	# A previously completed world must not suppress Next Level on replay.
 	if (bool(mode_rules.get("campaign_credit", true)) and current_level.get("id") == LevelManager.get_current_level_id()
@@ -1023,6 +1072,8 @@ func _on_exit_leave_pressed() -> void:
 
 func _leave_game() -> void:
 	if _exit_pending or NavigationManager.is_navigating():
+		return
+	if (is_level_completed or mode_failed or not daily_context.is_empty()) and not _flush_finished_attempt():
 		return
 	if mode_failed and _session_enabled and not ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode):
 		completion_overlay.status_label.text = "Could not clear saved progress. Please try again."
@@ -1262,7 +1313,7 @@ func _checkpoint_session(force: bool = false) -> bool:
 		return true
 	# Avoid creating an unfinished session for a level merely opened and
 	# immediately abandoned. Explicit Save & exit can save even a fresh level.
-	if gameplay_mode == "classic" and int(mode_rules.get("time_limit_seconds", 0)) == 0 and int(mode_rules.get("miss_limit", 0)) == 0 and not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
+	if daily_context.is_empty() and gameplay_mode == "classic" and int(mode_rules.get("time_limit_seconds", 0)) == 0 and int(mode_rules.get("miss_limit", 0)) == 0 and not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
 		_checkpoint_age = 0.0
 		_view_dirty = false
 		return true
@@ -1271,7 +1322,7 @@ func _checkpoint_session(force: bool = false) -> bool:
 		"hinted": hint_controller.hinted_ids(), "hints_used": hint_controller.hints_used,
 		"elapsed": elapsed_seconds, "zoom": view["zoom"], "center": view["center"],
 		"updated": Time.get_unix_time_from_system()}
-	var ok: bool = ProgressManager.record_session(_source_level, row)
+	var ok: bool = ProgressManager.record_daily_session(daily_context, row) if not daily_context.is_empty() else ProgressManager.record_session(_source_level, row)
 	if force and ok:
 		ok = ProgressManager.flush_progress()
 	_checkpoint_age = 0.0
@@ -1284,7 +1335,7 @@ func _restore_saved_session(row: Dictionary = {}) -> void:
 	if not _session_enabled:
 		return
 	if row.is_empty():
-		row = ProgressManager.session_for(_source_level, gameplay_mode)
+		row = ProgressManager.daily_session(daily_context) if not daily_context.is_empty() else ProgressManager.session_for(_source_level, gameplay_mode)
 	if row.is_empty():
 		return
 	_restoring_session = true
@@ -1335,6 +1386,12 @@ func _request_restart() -> void:
 
 
 func _confirm_restart() -> void:
+	if not daily_context.is_empty():
+		if not ProgressManager.discard_daily_session(daily_context):
+			exit_message.text = "Couldn't clear the saved challenge. Cancel or try again."
+			return
+		_load_selected_level(false, "classic")
+		return
 	# Validate first. Do not discard recoverable progress if loading fails.
 	var path: String = LevelManager.get_current_level_path()
 	var id := str(current_level.get("id", ""))
@@ -1356,7 +1413,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _resolve_gameplay_mode(requested: String = "") -> String:
-	if not _uses_player_difficulty():
+	if not daily_context.is_empty() or not _uses_player_difficulty():
 		return "classic"
 	return MODES.selected(SettingsManager.gameplay_mode if requested.is_empty() else requested)
 
@@ -1384,7 +1441,7 @@ func _refresh_mode_status() -> void:
 		return
 	var limit: int = mode_rules["time_limit_seconds"]
 	var miss_limit: int = mode_rules["miss_limit"]
-	mode_status.visible = gameplay_mode != "classic" or limit > 0 or miss_limit > 0
+	mode_status.visible = daily_context.is_empty() and (gameplay_mode != "classic" or limit > 0 or miss_limit > 0)
 	if not mode_status.visible:
 		return
 	var parts: PackedStringArray = [str(mode_rules["label"])]
@@ -1414,6 +1471,8 @@ func _check_mode_failure() -> bool:
 	return mode_failed
 
 func _fail_mode(message: String) -> void:
+	if mode_failed or is_level_completed or current_level.is_empty():
+		return
 	mode_failed = true
 	target_input_controller.input_enabled = false
 	target_input_controller.cancel_gesture()
@@ -1421,10 +1480,16 @@ func _fail_mode(message: String) -> void:
 	tap_feedback_controller.clear_feedback()
 	back_button.text = "Back"
 	_sync_mode_ui()
-	var saved := ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode) if _session_enabled else true
+	var saved := true
+	if current_level.get("id") == LevelManager.get_current_level_id() and _uses_player_difficulty() and daily_context.is_empty():
+		saved = ProgressManager.record_failed_attempt(LevelManager.get_current_category_id(), str(current_level["id"]), gameplay_mode, {"attempt": _terminal_statistics()}, _session_enabled)
+	elif _session_enabled:
+		saved = ProgressManager.discard_session(str(current_level.get("id", "")), gameplay_mode)
 	completion_overlay.show_mode_failure(message, found_objects.size(), total_targets, saved)
 
 func _mode_has_next() -> bool:
+	if not daily_context.is_empty():
+		return false
 	if not LevelManager.has_next_level():
 		return false
 	if bool(mode_rules.get("campaign_credit", true)):
@@ -1483,6 +1548,8 @@ func _update_compact_layout() -> void:
 func _open_worlds() -> void:
 	if not is_level_completed or _exit_pending or NavigationManager.is_navigating():
 		return
+	if not _flush_finished_attempt():
+		return
 	_exit_pending = true
 	if not NavigationManager.navigate_to_root(NavigationManager.SCREEN_CATEGORIES):
 		_exit_pending = false
@@ -1494,3 +1561,29 @@ func handle_system_back() -> void:
 		_on_exit_stay_pressed()
 	else:
 		_on_back_pressed()
+
+
+func _flush_finished_attempt() -> bool:
+	if ProgressManager.flush_progress():
+		return true
+	completion_overlay.status_label.text = "Couldn't save your progress. Please try again."
+	completion_overlay.status_label.show()
+	return false
+
+
+func _terminal_statistics() -> Dictionary:
+	if not STATS.CONFIG.get("enabled") or not _uses_player_difficulty() or _source_level.is_empty():
+		return {}
+	var daily := not daily_context.is_empty()
+	var rules := mode_rules.duplicate(true)
+	for field in ["label", "description", "enabled", "achievement_goal", "campaign_credit"]:
+		rules.erase(field)
+	var effective := difficulty.duplicate(true)
+	effective.erase("label")
+	# Randomized layouts share records only within the same authored puzzle
+	# pool and effective rules. Daily challenges use their fixed-day signature.
+	var signature := str(daily_context["signature"]) if daily else JSON.stringify([_source_level, rules, effective, hint_controller.hint_limit, hint_controller.feature_enabled()], "", true, true).sha256_text()
+	var penalty := float(mode_rules.get("miss_penalty_seconds", 0)) if int(mode_rules.get("time_limit_seconds", 0)) > 0 else 0.0
+	return {"mode": "daily" if daily else gameplay_mode, "level_id": str(daily_context.get("level_id", current_level.get("id", ""))), "name": str(current_level.get("name", "Adventure")).left(256),
+		"day": str(daily_context.get("day", "")), "difficulty": str(difficulty.get("label", session_mode.capitalize())).left(100), "signature": signature, "targets": total_targets,
+		"found": found_objects.size(), "misses": misses, "hints": hint_controller.hints_used, "elapsed": elapsed_seconds, "search_seconds": maxf(0.0, elapsed_seconds - misses * penalty)}

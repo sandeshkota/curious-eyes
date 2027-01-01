@@ -39,6 +39,9 @@ const SCREEN_SETTINGS: String = "settings"
 const SCREEN_REWARDS: String = "rewards"
 const SCREEN_TUTORIAL: String = "tutorial"
 const SCREEN_ABOUT: String = "about"
+const SCREEN_STATISTICS: String = "statistics"
+const SCREEN_DAILY: String = "daily"
+var _daily_request: Dictionary = {}
 
 
 const GAME_SCREEN_PATH: String = "res://scenes/game/game_screen.tscn"
@@ -58,7 +61,9 @@ var _screen_paths: Dictionary = {
 	SCREEN_SETTINGS: "res://scenes/menus/settings_screen.tscn",
 	SCREEN_REWARDS: "res://scenes/menus/rewards_screen.tscn",
 	SCREEN_TUTORIAL: "res://scenes/game/tutorial_screen.tscn",
-	SCREEN_ABOUT: "res://scenes/menus/about_screen.tscn"
+	SCREEN_ABOUT: "res://scenes/menus/about_screen.tscn",
+	SCREEN_DAILY: "res://scenes/menus/daily_challenge_screen.tscn",
+	SCREEN_STATISTICS: "res://scenes/menus/statistics_screen.tscn"
 }
 
 var _current_screen_id: String = ""
@@ -158,6 +163,23 @@ func navigate_to_levels(category_id: String) -> bool:
 		return false
 
 	return true
+
+
+# One-shot launch context. It is consumed by GameScreen, not LevelManager.
+func navigate_to_daily_game(context: Dictionary) -> bool:
+	if _is_navigating or _current_screen_id != SCREEN_DAILY or context.is_empty():
+		return false
+	_daily_request = context.duplicate(true)
+	if not navigate_to(SCREEN_GAME):
+		_daily_request.clear()
+		return false
+	return true
+
+
+func take_daily_context() -> Dictionary:
+	var result := _daily_request
+	_daily_request = {}
+	return result
 
 
 func _request_navigation(
@@ -306,6 +328,8 @@ func _sync_current_screen() -> void:
 		_history.clear()
 
 	_current_screen_id = detected_screen
+	if detected_screen != SCREEN_GAME:
+		_daily_request.clear()
 	if detected_screen != SCREEN_TUTORIAL:
 		_tutorial_continue_to_game = false
 

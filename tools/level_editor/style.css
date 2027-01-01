@@ -178,3 +178,8 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .batch-save select{flex:1;min-width:150px}
 .audit-issue{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}
 .audit-issue span{overflow-wrap:anywhere}
+
+/* Step 83: allow level actions to wrap in resizable sidebars. */
+.level-management-row { flex-wrap: wrap; }
+.level-management-row .level-row { flex: 1 1 130px; min-width: 0; }
+.level-management-row .level-enable { white-space: nowrap; }

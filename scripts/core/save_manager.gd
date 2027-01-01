@@ -1,6 +1,8 @@
 extends Node
 
 # A validated snapshot, with a previous-generation backup.
+const STATS = preload("res://scripts/core/player_statistics.gd")
+const DAILY = preload("res://scripts/core/daily_challenge.gd")
 const SESSION_CODEC = preload("res://scripts/core/session_codec.gd")
 const MODES = preload("res://resources/gameplay_modes.tres")
 var save_path: String = "user://progress_v1.json"
@@ -33,6 +35,8 @@ func _read(path: String) -> Variant:
 	data["earned_badges"] = _valid_reward_ids(data.get("earned_badges", []))
 	data["unfinished"] = SESSION_CODEC.normalize(data.get("unfinished", {}))
 	data["mode_results"] = _valid_mode_results(data.get("mode_results", {}))
+	data["daily"] = DAILY.normalize(data.get("daily", {}))
+	data["statistics"] = STATS.normalize(data.get("statistics", {}))
 	return data
 
 
@@ -60,9 +64,9 @@ func load_progress() -> Dictionary:
 	if FileAccess.file_exists(save_path) or FileAccess.file_exists(save_path + ".bak"):
 		last_error = "Progress file invalid; starting with empty progress."
 		push_warning(last_error)
-	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}}
+	return {"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}, "daily": DAILY.normalize({}), "statistics": STATS.empty()}
 
-func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], sessions: Dictionary = {}, mode_results: Dictionary = {}) -> bool:
+func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], sessions: Dictionary = {}, mode_results: Dictionary = {}, daily: Dictionary = {}, statistics: Dictionary = {}) -> bool:
 	last_error = ""
 	var temp := save_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
@@ -74,8 +78,10 @@ func save_progress(ids: Array, world_ids: Array = [], badge_ids: Array = [], ses
 		"earned_worlds": _valid_reward_ids(world_ids),
 		"earned_badges": _valid_reward_ids(badge_ids),
 		"unfinished": SESSION_CODEC.normalize(sessions),
-		"mode_results": _valid_mode_results(mode_results)
-	}))
+		"mode_results": _valid_mode_results(mode_results),
+		"daily": DAILY.normalize(daily),
+		"statistics": STATS.normalize(statistics)
+	}, "", true, true))
 	file.flush()
 	var error := file.get_error()
 	file.close()
@@ -99,7 +105,7 @@ func _fail(message: String) -> bool:
 # generation must be empty too, so old progress cannot be recovered later.
 func reset_progress() -> bool:
 	last_error = ""
-	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}})
+	var empty := JSON.stringify({"schema_version": 1, "completed": [], "earned_worlds": [], "earned_badges": [], "unfinished": {}, "mode_results": {}, "daily": DAILY.normalize({}), "statistics": STATS.empty()})
 	var primary_stage := save_path + ".reset.tmp"
 	var backup_stage := save_path + ".reset.bak.tmp"
 	var backup_path := save_path + ".bak"
