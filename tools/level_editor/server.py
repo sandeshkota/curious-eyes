@@ -906,6 +906,12 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path in STATIC:
                     file = EDITOR / STATIC[url.path]
                     self.send_bytes(file.read_bytes(), mimetypes.guess_type(file)[0] or "text/plain")
+                elif url.path == "/brand-icon.png":
+                    # A single fixed brand asset, never a general filesystem route.
+                    file = contained(p.root, "assets/ui/icons/brand_app_icon.png")
+                    if not file.is_file():
+                        raise Problem("Brand icon not installed", 404)
+                    self.send_bytes(file.read_bytes(), "image/png")
                 elif url.path == "/api/bootstrap":
                     self.respond(p.bootstrap())
                 elif url.path == "/api/asset":

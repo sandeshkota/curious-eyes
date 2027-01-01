@@ -4,6 +4,7 @@ const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const APP_INFO = preload("res://scripts/core/app_info.gd")
 const CONFIG = preload("res://resources/game_config.tres")
+const BRAND_MARK = preload("res://assets/ui/icons/brand_mark.png")
 
 var version_label: Label
 var team_label: Label
@@ -42,7 +43,22 @@ func _ready() -> void:
 	scroll.add_child(outer)
 
 	var intro := _card(outer)
-	intro.add_child(_label("Curious Eyes", 64))
+	var brand_header := HBoxContainer.new()
+	brand_header.add_theme_constant_override("separation", 20)
+	intro.add_child(brand_header)
+	var brand_logo := TextureRect.new()
+	brand_logo.name = "BrandLogo"
+	brand_logo.texture = BRAND_MARK
+	brand_logo.custom_minimum_size = Vector2(120, 120)
+	brand_logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	brand_logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	brand_logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand_header.add_child(brand_logo)
+	var brand_title := _label("Curious Eyes", 64)
+	brand_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand_header.add_child(brand_title)
 	intro.add_child(_label("Look closer. Discover more.", 32, true))
 	version_label = _label(APP_INFO.version_text(), 28, true)
 	intro.add_child(version_label)
