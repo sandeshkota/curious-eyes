@@ -20,6 +20,12 @@ const DEFAULTS = {
 }
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const MODES = preload("res://resources/gameplay_modes.tres")
+const PRESENTATION = preload("res://scripts/ui/presentation_sizes.gd")
+const FPS_OPTIONS = [0, 30, 60, 90, 120]
+var interface_size: String = "medium"
+var hidden_settings_unlocked: bool = false
+var fps_cap: int = 0
+var _normal_max_fps: int = 0
 var gameplay_mode: String = "classic"
 var difficulty_mode: String = "original"
 var settings: Dictionary = DEFAULTS.duplicate()
@@ -32,13 +38,10 @@ var tutorial_seen_revision: int = 0
 var _session_tutorial_revision: int = 0
 
 func _ready() -> void:
-	# Avoid rendering substantially more frames than this calm tap game needs.
-	# Respect any existing lower cap, leave desktop/Web and 0 (disabled) alone.
-	var mobile_cap := clampi(int(PERFORMANCE_CONFIG.mobile_max_fps), 0, 120)
-	if OS.has_feature("mobile") and mobile_cap > 0:
-		Engine.max_fps = mini(Engine.max_fps, mobile_cap) if Engine.max_fps > 0 else mobile_cap
+	_normal_max_fps = Engine.max_fps
 	if not OS.get_cmdline_args().has("--script"):
 		reload_settings()
+	_apply_fps_cap()
 	audio_manager = AUDIO_MANAGER.new()
 	audio_manager.name = "AudioManager"
 	audio_manager.settings_manager = self
@@ -73,7 +76,36 @@ func set_gameplay_mode(mode: String) -> bool:
 		return false
 	return _commit(settings.duplicate(), -1, {}, "", mode)
 
+func set_interface_size(value: String) -> bool:
+	if not value in PRESENTATION.IDS:
+		return false
+	var next := settings.duplicate()
+	next["large_clues"] = value == "large"
+	return _commit(next, -1, {}, "", "", {"size": value})
+
+func set_hidden_settings_unlocked(value: bool) -> bool:
+	# Relocking also returns experimental preferences to the regular defaults.
+	var extra := {"hidden": value}
+	if not value:
+		extra["fps"] = 0
+	return _commit(settings.duplicate(), -1, {}, "", "", extra)
+
+func set_fps_cap(value: int) -> bool:
+	if not hidden_settings_unlocked or not value in FPS_OPTIONS:
+		return false
+	return _commit(settings.duplicate(), -1, {}, "", "", {"fps": value})
+
+func _apply_fps_cap() -> void:
+	if hidden_settings_unlocked and fps_cap > 0:
+		Engine.max_fps = fps_cap
+	else:
+		var mobile_cap := clampi(int(PERFORMANCE_CONFIG.mobile_max_fps), 0, 120)
+		Engine.max_fps = mini(_normal_max_fps, mobile_cap) if OS.has_feature("mobile") and mobile_cap > 0 and _normal_max_fps > 0 else (mobile_cap if OS.has_feature("mobile") and mobile_cap > 0 else _normal_max_fps)
+
 func reload_settings() -> void:
+	interface_size = "medium"
+	hidden_settings_unlocked = false
+	fps_cap = 0
 	gameplay_mode = MODES.selected("classic")
 	difficulty_mode = "original"
 	settings = DEFAULTS.duplicate()
@@ -92,6 +124,15 @@ func reload_settings() -> void:
 			var value: Variant = cfg.get_value("preferences", key, DEFAULTS[key])
 			if value is bool:
 				settings[key] = value
+		var stored_size: Variant = cfg.get_value("appearance", "interface_size", "large" if settings["large_clues"] else "medium")
+		if stored_size is String and stored_size in PRESENTATION.IDS:
+			interface_size = stored_size
+		settings["large_clues"] = interface_size == "large"
+		var stored_unlock: Variant = cfg.get_value("developer", "unlocked", false)
+		hidden_settings_unlocked = stored_unlock is bool and stored_unlock
+		var stored_fps: Variant = cfg.get_value("developer", "fps_cap", 0)
+		if hidden_settings_unlocked and stored_fps is int and stored_fps in FPS_OPTIONS:
+			fps_cap = stored_fps
 		for key in VOLUME_DEFAULTS:
 			var value: Variant = cfg.get_value("audio", key, VOLUME_DEFAULTS[key])
 			if (value is int or value is float) and is_finite(float(value)) and float(value) >= 0.0 and float(value) <= 1.0:
@@ -102,17 +143,20 @@ func reload_settings() -> void:
 			_session_tutorial_revision = revision
 	elif err != ERR_FILE_NOT_FOUND:
 		last_error = "Settings could not be read. Defaults restored."
+	_apply_fps_cap()
 	settings_changed.emit()
 
 func set_preference(key: String, value: bool) -> bool:
 	if not DEFAULTS.has(key):
 		return false
+	if key == "large_clues":
+		return set_interface_size("large" if value else "medium")
 	var next := settings.duplicate()
 	next[key] = value
 	return _commit(next)
 
 func reset_defaults() -> bool:
-	return _commit(DEFAULTS.duplicate(), -1, VOLUME_DEFAULTS.duplicate(), "original", MODES.selected("classic"))
+	return _commit(DEFAULTS.duplicate(), -1, VOLUME_DEFAULTS.duplicate(), "original", MODES.selected("classic"), {"size": "medium", "hidden": false, "fps": 0})
 
 func has_seen_tutorial(revision: int) -> bool:
 	return maxi(tutorial_seen_revision, _session_tutorial_revision) >= revision
@@ -130,9 +174,15 @@ func mark_tutorial_seen(revision: int) -> bool:
 	return _commit(settings.duplicate(), revision)
 
 
-func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary = {}, next_mode: String = "", next_gameplay_mode: String = "") -> bool:
+func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary = {}, next_mode: String = "", next_gameplay_mode: String = "", extra: Dictionary = {}) -> bool:
 	last_error = ""
 	var cfg := ConfigFile.new()
+	var saved_size: String = extra.get("size", interface_size)
+	var saved_hidden: bool = extra.get("hidden", hidden_settings_unlocked)
+	var saved_fps: int = extra.get("fps", fps_cap) if saved_hidden else 0
+	cfg.set_value("appearance", "interface_size", saved_size)
+	cfg.set_value("developer", "unlocked", saved_hidden)
+	cfg.set_value("developer", "fps_cap", saved_fps)
 	var revision := tutorial_seen_revision if seen_revision < 0 else maxi(tutorial_seen_revision, seen_revision)
 	var saved_mode := difficulty_mode if next_mode.is_empty() else next_mode
 	var saved_gameplay := MODES.selected(gameplay_mode if next_gameplay_mode.is_empty() else next_gameplay_mode)
@@ -150,6 +200,10 @@ func _commit(next: Dictionary, seen_revision: int = -1, next_volumes: Dictionary
 		last_error = "Couldn't save settings. Please try again."
 		return false
 	settings = next
+	interface_size = saved_size
+	hidden_settings_unlocked = saved_hidden
+	fps_cap = saved_fps
+	_apply_fps_cap()
 	difficulty_mode = saved_mode
 	gameplay_mode = saved_gameplay
 	volumes = saved_volumes.duplicate()

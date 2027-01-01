@@ -11,9 +11,17 @@
 [ext_resource type="Script" path="res://scripts/game/tap_feedback_controller.gd" id="8_tap_feedback"]
 
 [ext_resource type="Script" path="res://scripts/game/hint_controller.gd" id="9_hint"]
-[ext_resource type="Texture2D" path="res://assets/ui/icons/hint_bulb.png" id="10_hint_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/icons/hint_bulb_round.svg" id="10_hint_icon"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_85rde"]
+content_margin_left = 8.0
+content_margin_right = 8.0
+content_margin_top = 4.0
+content_margin_bottom = 4.0
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_left = 16
+corner_radius_bottom_right = 16
 bg_color = Color(0.8980392, 0.8627451, 0.79607844, 1)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_exit_panel"]
@@ -63,12 +71,12 @@ mouse_filter = 2
 theme_override_constants/separation = 0
 
 [node name="TopBarMargin" type="MarginContainer" parent="MainLayout" unique_id=2062321478]
-custom_minimum_size = Vector2(0, 160)
+custom_minimum_size = Vector2(0, 148)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 32
+theme_override_constants/margin_left = 12
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 32
+theme_override_constants/margin_right = 12
 theme_override_constants/margin_bottom = 8
 
 [node name="TopBar" type="HBoxContainer" parent="MainLayout/TopBarMargin" unique_id=416235732]
@@ -115,15 +123,17 @@ show_percentage = false
 
 [node name="HintButton" type="Button" parent="MainLayout/TopBarMargin/TopBar"]
 visible = false
-custom_minimum_size = Vector2(176, 144)
+custom_minimum_size = Vector2(144, 144)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 0
 disabled = true
 theme_override_constants/h_separation = 8
-theme_override_constants/icon_max_width = 56
-theme_override_font_sizes/font_size = 42
+theme_override_constants/icon_max_width = 66
+theme_override_font_sizes/font_size = 32
 text = "3"
+icon_alignment = 1
+vertical_icon_alignment = 0
 icon = ExtResource("10_hint_icon")
 expand_icon = true
 tooltip_text = "Hint: 3 remaining"

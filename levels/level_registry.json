@@ -26,18 +26,7 @@
       "description": "Explore the wonders of the natural world.",
       "thumbnail": null,
       "enabled": true,
-      "levels": [
-        {
-          "id": "level_004",
-          "path": "res://levels/level_004.json",
-          "enabled": true
-        },
-        {
-          "id": "level_005",
-          "path": "res://levels/level_005.json",
-          "enabled": true
-        }
-      ]
+      "levels": []
     },
     {
       "id": "random_test",
@@ -68,6 +57,16 @@
         {
           "id": "level_011",
           "path": "res://levels/level_011.json",
+          "enabled": false
+        },
+        {
+          "id": "level_012",
+          "path": "res://levels/level_012.json",
+          "enabled": false
+        },
+        {
+          "id": "level_006",
+          "path": "res://levels/level_006.json",
           "enabled": false
         }
       ]

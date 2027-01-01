@@ -4,6 +4,8 @@ extends Control
 signal replay_requested
 signal next_level_requested
 signal leave_requested
+signal categories_requested
+var categories_button: Button
 var mode_leave_button: Button
 
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
@@ -48,6 +50,15 @@ func _ready() -> void:
 	content.add_child(mode_leave_button)
 	mode_leave_button.pressed.connect(func(): leave_requested.emit())
 	mode_leave_button.hide()
+	categories_button = Button.new()
+	categories_button.name = "ExploreWorldsButton"
+	categories_button.text = "Explore Worlds"
+	categories_button.custom_minimum_size.y = 72
+	_style_button(categories_button, Color("#72965D"), Color.WHITE)
+	content.add_child(categories_button)
+	content.move_child(categories_button, replay_button.get_index())
+	categories_button.pressed.connect(func(): categories_requested.emit())
+	categories_button.hide()
 	
 	hide()
 
@@ -190,6 +201,7 @@ func show_completion(
 ) -> void:
 
 	reset_overlay()
+	categories_button.visible = not has_next_level
 	reward_message_label.text = REWARD_CATALOG.completion_message(rewards)
 	reward_message_label.visible = not reward_message_label.text.is_empty()
 
@@ -286,6 +298,8 @@ func _on_next_level_pressed() -> void:
 
 func reset_overlay() -> void:
 	stars.show()
+	if is_instance_valid(categories_button):
+		categories_button.hide()
 	if is_instance_valid(mode_leave_button):
 		mode_leave_button.hide()
 	stars.texture = original_stars_texture
@@ -365,7 +379,7 @@ func show_category_completion(
 func show_mode_result(label: String, elapsed: String, misses: int) -> void:
 	status_label.text = (status_label.text + "\n" if not status_label.text.is_empty() else "") + "%s · %s · %d misses" % [label, elapsed, misses]
 	status_label.show()
-	mode_leave_button.show()
+	mode_leave_button.visible = not categories_button.visible
 
 func show_mode_failure(title: String, found: int, total: int, saved: bool) -> void:
 	reset_overlay()

@@ -62,13 +62,13 @@ func _run() -> void:
 		ids_ok = ids_ok and card.level_id == id
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(str(entry.get("path"))))
 		if data is Dictionary:
-			metadata_ok = metadata_ok and card.level_name == data.get("name") and card.level_number == int(data.get("level_number", 0))
+			metadata_ok = metadata_ok and card.level_name == data.get("name") and card.level_number == index + 1
 		else:
 			metadata_ok = false
 		if id == "level_001":
 			garden_card = card
 	_check(ids_ok and not entries.is_empty(), "Level IDs match registry order")
-	_check(metadata_ok and not entries.is_empty(), "Names and numbers match level JSON")
+	_check(metadata_ok and not entries.is_empty(), "Names match JSON and numbers restart in each category")
 	_check(garden_card != null and garden_card.thumbnail.texture is Texture2D and not garden_card.placeholder_label.visible,
 		"Garden thumbnail loaded")
 	_check(garden_card != null and not garden_card.play_button.disabled, "Garden is playable")

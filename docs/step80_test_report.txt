@@ -1,0 +1,144 @@
+Step 80 consolidated verification — Godot 4.8
+Full regression run (before final defensive validation of malformed new settings):
+
+==============================================================================
+CURIOUS EYES - AUTOMATED TEST SUITE
+==============================================================================
+
+Test scripts discovered: 33
+
+Preparing isolated project with fixed regression content...
+Fixture ready. Live content and player data are not used.
+
+[1/33] Running test_accessibility_comfort... PASS (67/67)
+[2/33] Running test_audio_system... PASS (50/50)
+[3/33] Running test_category_completion... PASS (32/32)
+[4/33] Running test_category_selection... PASS (38/38)
+[5/33] Running test_difficulty_sessions... PASS (73/73)
+[6/33] Running test_editor_rotation... PASS (18/18)
+[7/33] Running test_gameplay_async... PASS (36/36)
+[8/33] Running test_gameplay_back... PASS (36/36)
+[9/33] Running test_gameplay_lifecycle... PASS (42/42)
+[10/33] Running test_gameplay_memory... PASS (12/12)
+[11/33] Running test_gameplay_modes... PASS (53/53)
+[12/33] Running test_gameplay_progression... PASS (48/48)
+[13/33] Running test_gameplay_zoom... PASS (36/36)
+[14/33] Running test_hint_system... PASS (87/87)
+[15/33] Running test_home_screen... PASS (48/48)
+[16/33] Running test_level_loader... PASS (17/17)
+[17/33] Running test_level_selection... PASS (38/38)
+[18/33] Running test_level_validator... PASS (19/19)
+[19/33] Running test_mobile_presentation... PASS (42/42)
+[20/33] Running test_multi_level... PASS (68/68)
+[21/33] Running test_navigation_manager... PASS (56/56)
+[22/33] Running test_onboarding_about... PASS (65/65)
+[23/33] Running test_performance... PASS (35/35)
+[24/33] Running test_persistent_progress... PASS (16/16)
+[25/33] Running test_player_settings... PASS (20/20)
+[26/33] Running test_registry_validator... PASS (14/14)
+[27/33] Running test_replay_layout... PASS (43/43)
+[28/33] Running test_reset_saved_progress... PASS (34/34)
+[29/33] Running test_rewards... PASS (116/116)
+[30/33] Running test_scene_decorations... PASS (34/34)
+[31/33] Running test_tap_feedback... PASS (55/55)
+[32/33] Running test_target_validator... PASS (26/26)
+[33/33] Running test_ui_refinement... PASS (58/58)
+
+==============================================================================
+CONSOLIDATED TEST REPORT
+==============================================================================
+
+Test Suite                      Passed  Failed   Total      Time    Status
+--------------------------------------------------------------------------
+accessibility_comfort               67       0      67     4.48s      PASS
+audio_system                        50       0      50     2.63s      PASS
+category_completion                 32       0      32    10.35s      PASS
+category_selection                  38       0      38     1.50s      PASS
+difficulty_sessions                 73       0      73     3.62s      PASS
+editor_rotation                     18       0      18     0.94s      PASS
+gameplay_async                      36       0      36     3.45s      PASS
+gameplay_back                       36       0      36     2.66s      PASS
+gameplay_lifecycle                  42       0      42     3.84s      PASS
+gameplay_memory                     12       0      12     9.19s      PASS
+gameplay_modes                      53       0      53     2.21s      PASS
+gameplay_progression                48       0      48    15.50s      PASS
+gameplay_zoom                       36       0      36     1.90s      PASS
+hint_system                         87       0      87     3.94s      PASS
+home_screen                         48       0      48     4.65s      PASS
+level_loader                        17       0      17     0.47s      PASS
+level_selection                     38       0      38     1.04s      PASS
+level_validator                     19       0      19     0.56s      PASS
+mobile_presentation                 42       0      42     4.81s      PASS
+multi_level                         68       0      68     6.21s      PASS
+navigation_manager                  56       0      56     1.59s      PASS
+onboarding_about                    65       0      65     4.20s      PASS
+performance                         35       0      35     1.80s      PASS
+persistent_progress                 16       0      16     0.67s      PASS
+player_settings                     20       0      20     1.28s      PASS
+registry_validator                  14       0      14     0.37s      PASS
+replay_layout                       43       0      43     2.09s      PASS
+reset_saved_progress                34       0      34     0.83s      PASS
+rewards                            116       0     116     5.09s      PASS
+scene_decorations                   34       0      34     1.28s      PASS
+tap_feedback                        55       0      55     1.45s      PASS
+target_validator                    26       0      26     1.29s      PASS
+ui_refinement                       58       0      58     4.21s      PASS
+--------------------------------------------------------------------------
+TOTAL                             1432       0    1432
+
+Test suites passed : 33/33
+Test suites failed : 0
+Assertions passed  : 1432
+Assertions failed  : 0
+Assertions reported: 1432
+Script errors      : 0
+Execution time     : 126.34 seconds
+Assertion pass rate: 100.00%
+
+OVERALL RESULT: PASS
+==============================================================================
+
+Detailed logs: /workspace/scratch/68172fde8a7e/project/build/test_logs
+
+Final revision targeted verification (settings and UI refinement; includes one additional assertion):
+
+==============================================================================
+CURIOUS EYES - AUTOMATED TEST SUITE
+==============================================================================
+
+Test scripts discovered: 2
+
+Preparing isolated project with fixed regression content...
+Fixture ready. Live content and player data are not used.
+
+[1/2] Running test_player_settings... PASS (20/20)
+[2/2] Running test_ui_refinement... PASS (59/59)
+
+==============================================================================
+CONSOLIDATED TEST REPORT
+==============================================================================
+
+Test Suite                      Passed  Failed   Total      Time    Status
+--------------------------------------------------------------------------
+player_settings                     20       0      20     0.94s      PASS
+ui_refinement                       59       0      59     6.71s      PASS
+--------------------------------------------------------------------------
+TOTAL                               79       0      79
+
+Test suites passed : 2/2
+Test suites failed : 0
+Assertions passed  : 79
+Assertions failed  : 0
+Assertions reported: 79
+Script errors      : 0
+Execution time     : 23.82 seconds
+Assertion pass rate: 100.00%
+
+OVERALL RESULT: PASS
+==============================================================================
+
+Detailed logs: /workspace/scratch/68172fde8a7e/project/build/test_logs
+
+All 33 original/new suites passed the full run. Final revision rechecks passed 79/79.
+The full run used isolated test content; no live levels or player saves were overwritten.
+No physical Android/iOS visual or tactile verification was performed.

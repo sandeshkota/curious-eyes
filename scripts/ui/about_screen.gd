@@ -7,6 +7,9 @@ const CONFIG = preload("res://resources/game_config.tres")
 
 var version_label: Label
 var team_label: Label
+var created_by_button: Button
+var _credit_taps: int = 0
+var _last_credit_tap: int = -10000
 var credits_label: Label
 var tutorial_button: Button
 var back_button: Button
@@ -55,7 +58,17 @@ func _ready() -> void:
 	tutorial_button.pressed.connect(_open_tutorial)
 
 	var team := _card(outer)
-	team.add_child(_label("Created by", 40))
+	created_by_button = Button.new()
+	created_by_button.name = "CreatedBy"
+	created_by_button.text = "Created by"
+	created_by_button.flat = true
+	created_by_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	created_by_button.custom_minimum_size.y = 60
+	created_by_button.add_theme_font_size_override("font_size", 40)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		created_by_button.add_theme_color_override(state, UI_STYLE.TEXT_PRIMARY)
+	team.add_child(created_by_button)
+	created_by_button.pressed.connect(_on_created_by_pressed)
 	team_label = _label(APP_INFO.team_name(), 36)
 	team.add_child(team_label)
 	credits_label = _label(str(CONFIG.get("about_credits")).strip_edges(), 28, true)
@@ -122,3 +135,18 @@ func _go_back() -> void:
 func _show_error(message: String) -> void:
 	status_label.text = message
 	status_label.show()
+
+
+func _on_created_by_pressed() -> void:
+	var now := Time.get_ticks_msec()
+	_credit_taps = 1 if now - _last_credit_tap > 1800 else _credit_taps + 1
+	_last_credit_tap = now
+	if _credit_taps != 5:
+		return
+	_credit_taps = 0
+	if SettingsManager.hidden_settings_unlocked:
+		_show_error("Hidden settings already enabled.")
+	elif SettingsManager.set_hidden_settings_unlocked(true):
+		_show_error("Hidden settings enabled.")
+	else:
+		_show_error("Couldn't enable hidden settings. Try again.")

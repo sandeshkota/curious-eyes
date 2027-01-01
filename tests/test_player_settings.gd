@@ -32,7 +32,7 @@ func _run() -> void:
 	check(not manager.enabled("music") and not manager.enabled("sound_effects"), "Audio preferences persist")
 	var screen = load("res://scenes/menus/settings_screen.tscn").instantiate()
 	root.add_child(screen)
-	check(screen.toggles.size() == manager.DEFAULTS.size(), "All preference controls available")
+	check(screen.toggles.size() == manager.DEFAULTS.size() - 1 and screen.interface_selector.item_count == 3, "All preference controls available")
 	check(not screen.toggles["tap_feedback"].button_pressed, "UI reflects saved value")
 	screen.toggles["tap_feedback"].button_pressed = true
 	check(manager.enabled("tap_feedback"), "UI updates preference")

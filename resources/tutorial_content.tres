@@ -1,7 +1,7 @@
 [gd_resource type="Resource" load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tutorial_content.gd" id="1"]
-[ext_resource type="Texture2D" path="res://assets/tutorial/practice_garden.png" id="2"]
+[ext_resource type="Texture2D" path="res://assets/tutorial/practice_kitchen.png" id="2"]
 [ext_resource type="Texture2D" path="res://assets/tutorial/apple_01.png" id="3"]
 [ext_resource type="Texture2D" path="res://assets/tutorial/book_01.png" id="4"]
 [ext_resource type="Texture2D" path="res://assets/tutorial/egg_01.png" id="5"]
@@ -12,35 +12,35 @@ practice_level = {
 "schema_version": 1,
 "id": "tutorial_practice",
 "level_number": 1,
-"name": "Practice Garden",
+"name": "Practice Kitchen",
 "difficulty": "beginner",
-"scene_size": {"width": 1920, "height": 800},
-"background": "res://assets/tutorial/practice_garden.png",
+"scene_size": {"width": 1086, "height": 1448},
+"background": "res://assets/tutorial/practice_kitchen.png",
 "hint_limit": 3,
 "targets": [
 {
 "id": "practice_apple",
 "name": "Apple",
-"position": {"x": 0.22, "y": 0.60},
+"position": {"x": 0.35, "y": 0.455},
 "color": "#D97065",
-"sprite": {"path": "res://assets/tutorial/apple_01.png", "width": 200, "height": 220},
-"hitbox": {"type": "circle", "radius": 110}
+"sprite": {"path": "res://assets/tutorial/apple_01.png", "width": 112, "height": 122},
+"hitbox": {"type": "circle", "radius": 59}
 },
 {
 "id": "practice_book",
 "name": "Book",
-"position": {"x": 0.52, "y": 0.72},
+"position": {"x": 0.77, "y": 0.63},
 "color": "#729BC2",
-"sprite": {"path": "res://assets/tutorial/book_01.png", "width": 220, "height": 185},
-"hitbox": {"type": "rectangle", "width": 220, "height": 185}
+"sprite": {"path": "res://assets/tutorial/book_01.png", "width": 135, "height": 114},
+"hitbox": {"type": "rectangle", "width": 135, "height": 114}
 },
 {
 "id": "practice_egg",
 "name": "Egg",
-"position": {"x": 0.79, "y": 0.52},
+"position": {"x": 0.42, "y": 0.72},
 "color": "#90B880",
-"sprite": {"path": "res://assets/tutorial/egg_01.png", "width": 150, "height": 200},
-"hitbox": {"type": "ellipse", "radius_x": 78, "radius_y": 102}
+"sprite": {"path": "res://assets/tutorial/egg_01.png", "width": 76, "height": 102},
+"hitbox": {"type": "ellipse", "radius_x": 39, "radius_y": 52}
 }
 ]
 }

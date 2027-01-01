@@ -118,9 +118,18 @@ func update_progress(found_count: int) -> void:
 		found_count, 0, total_targets
 	)
 
-	progress_label.text = "Objects found: %d/%d" % [
+	progress_label.text = "Found %d/%d" % [
 		safe_count,
 		total_targets
 	]
 
 	progress_bar.value = safe_count
+
+
+func apply_presentation(profile: Dictionary) -> void:
+	level_title.add_theme_font_size_override("font_size", profile["title"])
+	level_number.add_theme_font_size_override("font_size", profile["subtitle"])
+	progress_label.add_theme_font_size_override("font_size", profile["progress"])
+	# Hold enough space for two-digit counts without starving the level title.
+	progress_info.custom_minimum_size.x = maxf(174, progress_label.get_theme_font("font").get_string_size("Found 99/99", HORIZONTAL_ALIGNMENT_LEFT, -1, profile["progress"]).x + 12)
+	add_theme_constant_override("separation", 16)

@@ -1,5 +1,7 @@
 
 extends PanelContainer
+signal clue_pressed(object_id: String)
+const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 @onready var content: VBoxContainer = $Content
@@ -10,6 +12,14 @@ const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 var object_id: String = ""
 var is_found: bool = false
+var clue_focused: bool = false
+var clue_mode: String = "classic"
+var _clue_icon: int = 136
+var _clue_font: int = 30
+var _clearer: bool = false
+var _tap_down: bool = false
+var _tap_start: Vector2 = Vector2.ZERO
+const FOCUS_GROW = 12
 var _base_minimum: Vector2
 var _base_icon_size: Vector2
 var _base_font: int
@@ -24,6 +34,9 @@ func _ready() -> void:
 	_base_font = object_name.get_theme_font_size("font_size")
 	_base_label_color = object_name.get_theme_color("font_color")
 	_base_panel = get_theme_stylebox("panel")
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	focus_mode = Control.FOCUS_ALL
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	reset_display()
 
 
@@ -79,6 +92,7 @@ func configure(data: Dictionary) -> void:
 	object_id = str(data["id"])
 	object_name.text = str(data.get("name", object_id))
 	accessibility_name = object_name.text
+	tooltip_text = object_name.text
 
 	var sprite_data: Dictionary = data.get("sprite", {})
 	var texture_path := str(sprite_data.get("path", ""))
@@ -100,6 +114,7 @@ func set_found(
 	show_indicator: bool
 ) -> void:
 	is_found = true
+	set_clue_focused(false)
 	accessibility_name = object_name.text + ", found"
 
 	if remove_item:
@@ -124,6 +139,7 @@ func set_found(
 
 func reset_display() -> void:
 	is_found = false
+	set_clue_focused(false)
 	accessibility_name = object_name.text + ", not found"
 
 	show()
@@ -133,22 +149,64 @@ func reset_display() -> void:
 	found_indicator.modulate = Color(1.0, 1.0, 1.0, 0.0)
 
 
-func apply_comfort(large: bool, clearer: bool, icon_size: int, font_size: int) -> void:
-	custom_minimum_size = Vector2(maxf(_base_minimum.x, icon_size + 40), _base_minimum.y) if large else _base_minimum
-	icon_container.custom_minimum_size = Vector2.ONE * icon_size if large else _base_icon_size
-	object_name.add_theme_font_size_override("font_size", font_size if large else _base_font)
-	object_name.add_theme_color_override("font_color", Color("#302821") if clearer else _base_label_color)
-	if clearer and _base_panel is StyleBoxFlat:
-		var style := _base_panel.duplicate() as StyleBoxFlat
-		style.bg_color = Color("#FFFDF6")
-		style.border_color = Color("#695B48")
-		style.set_border_width_all(3)
-		add_theme_stylebox_override("panel", style)
-	else:
-		add_theme_stylebox_override("panel", _base_panel)
+func apply_comfort(_large: bool, clearer: bool, icon_size: int, font_size: int) -> void:
+	_clue_icon = clampi(icon_size, 100, 200)
+	_clue_font = clampi(font_size, 24, 40)
+	_clearer = clearer
+	_update_appearance()
 
+func set_clue_focused(value: bool) -> void:
+	clue_focused = value and not is_found
+	_update_appearance()
+
+func _update_appearance() -> void:
+	if not is_node_ready() or _base_panel == null:
+		return
+	var grow := FOCUS_GROW if clue_focused else 0
+	var text_width := object_name.get_theme_font("font").get_string_size(object_name.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _clue_font).x
+	var width := maxf(float(_clue_icon + 44), text_width + 32.0)
+	# All focused dimensions fit within the tray's preallocated reserve.
+	custom_minimum_size = Vector2(width + grow, _clue_icon + ceilf(_clue_font * 1.45) + 24 + grow)
+	icon_container.custom_minimum_size = Vector2(64, 64) if clue_mode == "word" else Vector2.ONE * (_clue_icon + grow)
+	object_name.add_theme_font_size_override("font_size", _clue_font)
+	object_name.add_theme_color_override("font_color", Color("#302821") if _clearer else _base_label_color)
+	if _base_panel is StyleBoxFlat:
+		var style := _base_panel.duplicate() as StyleBoxFlat
+		if _clearer:
+			style.bg_color = Color("#FFFDF6")
+			style.border_color = Color("#695B48")
+			style.set_border_width_all(3)
+		if clue_focused:
+			style.border_color = Color("#648D55")
+			style.set_border_width_all(4)
+		add_theme_stylebox_override("panel", style)
+	UI_STYLE.apply_branch(self, UI_STYLE.is_dark())
+	refresh_silhouette_contrast()
+
+func _gui_input(event: InputEvent) -> void:
+	if is_found:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_tap_down = true
+			_tap_start = event.position
+		elif _tap_down:
+			_tap_down = false
+			if Rect2(Vector2.ZERO, size).has_point(event.position) and event.position.distance_to(_tap_start) < 18.0:
+				clue_pressed.emit(object_id)
+	elif event is InputEventMouseMotion and _tap_down:
+		if event.position.distance_to(_tap_start) >= 18.0:
+			_tap_down = false
+	elif event.is_action_pressed("ui_accept") and not event.is_echo():
+		clue_pressed.emit(object_id)
+		accept_event()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_SCROLL_BEGIN:
+		_tap_down = false
 
 func configure_mode(mode: String, data: Dictionary) -> void:
+	clue_mode = mode
 	if mode == "word":
 		object_icon.hide()
 		# Keep the checkmark in its existing slot, with a readable centred word.
@@ -171,6 +229,7 @@ func configure_mode(mode: String, data: Dictionary) -> void:
 		object_icon.material = material_mask
 		if object_icon.texture == null:
 			object_icon.texture = _shape_texture(data.get("hitbox", {}))
+	_update_appearance()
 
 func _shape_texture(hitbox: Dictionary) -> ImageTexture:
 	var factory = preload("res://scripts/utils/hitbox_factory.gd")

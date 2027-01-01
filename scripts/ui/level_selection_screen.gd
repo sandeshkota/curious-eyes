@@ -96,7 +96,7 @@ func populate_levels() -> void:
 		else:
 			card.configure(
 				level_id,
-				int(metadata["level_number"]),
+				index + 1,
 				str(metadata["name"]),
 				str(metadata["background"]),
 				true

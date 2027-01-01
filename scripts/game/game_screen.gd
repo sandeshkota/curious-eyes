@@ -12,6 +12,9 @@ const LEVEL_LOADER = preload(
 )
 const DEFAULT_SCENE_SIZE = Vector2(1920, 800)
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
+const PRESENTATION = preload("res://scripts/ui/presentation_sizes.gd")
+const GAME_INSETS = Vector4(20, 20, 20, 24)
+var _layout_update_pending: bool = false
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
@@ -97,7 +100,7 @@ func _ready() -> void:
 	_base_touch_target = target_input_controller.minimum_touch_target
 	_base_touch_padding = target_input_controller.maximum_touch_padding
 	_configure_exit_controls()
-	SAFE_LAYOUT.bind(self, $MainLayout, Vector4(24, 24, 24, 32))
+	SAFE_LAYOUT.bind(self, $MainLayout, GAME_INSETS)
 	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
 	slot.item_rect_changed.connect(_align_back_button)
 	_align_back_button.call_deferred()
@@ -121,6 +124,8 @@ func _ready() -> void:
 	$MainLayout.add_child(mode_status)
 	$MainLayout.move_child(mode_status, play_area.get_index())
 	completion_overlay.leave_requested.connect(_leave_game)
+	completion_overlay.categories_requested.connect(_open_worlds)
+	_configure_compact_game_layout()
 	_configure_hint_button()
 	hint_button.pressed.connect(_on_hint_pressed)
 	hint_controller.state_changed.connect(_refresh_hint_button)
@@ -268,7 +273,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 
 	top_bar.configure(
 		str(current_level["name"]),
-		int(current_level["level_number"]),
+		LevelManager.display_level_number(LevelManager.get_current_category_id(), str(current_level["id"]), int(current_level["level_number"])),
 		total_targets
 	)
 
@@ -283,6 +288,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 	_load_decorations()
 	# Fit the scene into the available play area.
 
+	_queue_compact_layout()
 	_fit_scene()
 
 	# Enable gameplay.
@@ -292,7 +298,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}, reques
 	hint_controller.reset_session(current_level, session_mode, int(mode_rules["hint_limit"]))
 	_session_enabled = _supports_sessions() and current_level.get("id") == LevelManager.get_current_level_id()
 	_session_fingerprint = SESSION_CODEC.fingerprint(_source_level, session_mode, gameplay_mode) if _session_enabled else ""
-	back_button.text = "Pause" if _session_enabled else "Back"
+	back_button.text = "Back"
 	_sync_mode_ui()
 	UI_STYLE.apply_theme(self)
 	target_tray.refresh_mode_contrast()
@@ -915,7 +921,24 @@ func get_completion_state() -> CompletionState:
 
 func _configure_exit_controls() -> void:
 	UI_STYLE.apply_secondary_button(back_button)
-	UI_STYLE.apply_primary_button(exit_stay_button)
+	var popup_content := exit_title.get_parent() as VBoxContainer
+	var header := HBoxContainer.new()
+	header.name = "PopupHeader"
+	header.add_theme_constant_override("separation", 12)
+	popup_content.add_child(header)
+	popup_content.move_child(header, 0)
+	exit_title.reparent(header)
+	exit_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exit_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	exit_stay_button.reparent(header)
+	exit_stay_button.custom_minimum_size = Vector2(84, 84)
+	exit_stay_button.size_flags_horizontal = Control.SIZE_SHRINK_END
+	exit_stay_button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	exit_stay_button.add_theme_font_size_override("font_size", 48)
+	exit_stay_button.text = "×"
+	exit_stay_button.tooltip_text = "Close — keep playing"
+	exit_stay_button.accessibility_name = "Close popup and keep playing"
+	UI_STYLE.apply_secondary_button(exit_stay_button)
 	UI_STYLE.apply_secondary_button(exit_leave_button)
 	exit_title.add_theme_color_override("font_color", UI_STYLE.TEXT_PRIMARY)
 	exit_message.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
@@ -928,7 +951,7 @@ func _configure_exit_controls() -> void:
 	restart_button.custom_minimum_size.y = 96
 	restart_button.add_theme_font_size_override("font_size", 32)
 	UI_STYLE.apply_secondary_button(restart_button)
-	exit_title.get_parent().add_child(restart_button)
+	popup_content.add_child(restart_button)
 	restart_button.pressed.connect(_request_restart)
 	_reset_exit_controls()
 
@@ -1036,7 +1059,7 @@ func _leave_game() -> void:
 	restart_button.disabled = false
 	exit_title.text = "Couldn't go back"
 	exit_message.text = "Please try again."
-	exit_stay_button.text = "Stay"
+	exit_stay_button.text = "×"
 	exit_leave_button.text = "Try Again"
 	exit_confirmation.show()
 	exit_stay_button.grab_focus()
@@ -1071,8 +1094,13 @@ func _apply_player_preferences() -> void:
 	tap_feedback_controller.apply_comfort(reduce, SettingsManager.enabled("miss_feedback"))
 	hint_controller.apply_comfort(reduce, clearer)
 	completion_overlay.set_reduced_motion(reduce)
-	target_tray.apply_comfort(SettingsManager.enabled("large_clues"), clearer,
-		int(COMFORT_CONFIG.get("large_clue_icon_size")), int(COMFORT_CONFIG.get("large_clue_font_size")))
+	var profile := PRESENTATION.profile(SettingsManager.interface_size, int(COMFORT_CONFIG.get("large_clue_icon_size")), int(COMFORT_CONFIG.get("large_clue_font_size")))
+	top_bar.apply_presentation(profile)
+	back_button.add_theme_font_size_override("font_size", profile["back"])
+	mode_status.add_theme_font_size_override("font_size", profile["status"])
+	hint_button.add_theme_font_size_override("font_size", profile["subtitle"])
+	target_tray.apply_comfort(SettingsManager.enabled("large_clues"), clearer, int(profile["icon"]), int(profile["clue_font"]))
+	_queue_compact_layout()
 	for target in target_objects.values():
 		if is_instance_valid(target):
 			target.set_reduced_motion(reduce)
@@ -1151,24 +1179,28 @@ func _notification(what: int) -> void:
 # --------------------------------------------------
 
 func _configure_hint_button() -> void:
-	# Same design language as the secondary controls, but a compact,
-	# muted amber button with enough room for a two-digit hint count.
-	UI_STYLE.apply_secondary_button(hint_button)
-	var palette := {
-		"normal": Color("#F4DFAA"),
-		"hover": Color("#F7E7BC"),
-		"pressed": Color("#E6C986"),
-		"disabled": UI_STYLE.DISABLED_BACKGROUND
-	}
+	# The warm amber circle has the same readable palette in light and dark themes.
+	hint_button.set_meta("_ce_fixed_palette", true)
+	hint_button.icon = preload("res://assets/ui/icons/hint_bulb_round.svg")
+	hint_button.custom_minimum_size = Vector2(144, 144)
+	hint_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	hint_button.expand_icon = true
+	hint_button.add_theme_constant_override("icon_max_width", 66)
+	hint_button.add_theme_constant_override("h_separation", 2)
+	var palette := {"normal": Color("#F4DFAA"), "hover": Color("#F9EAC4"), "pressed": Color("#E9C77D"), "disabled": Color("#D8D0BC")}
 	for state in palette:
-		var border := Color("#D7BE80") if state != "disabled" else Color("#D8D0C2")
-		var style := UI_STYLE.create_button_style(palette[state], border, 28)
-		style.content_margin_left = 12.0
-		style.content_margin_right = 12.0
-		style.content_margin_top = 8.0
-		style.content_margin_bottom = 8.0
+		var style := UI_STYLE.create_button_style(palette[state], Color("#B99A55"), 72)
+		style.set_content_margin_all(8)
 		hint_button.add_theme_stylebox_override(state, style)
-	hint_button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.45))
+	var focus := UI_STYLE.create_focus_style()
+	focus.set_corner_radius_all(72)
+	hint_button.add_theme_stylebox_override("focus", focus)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		hint_button.add_theme_color_override(state, Color("#493516"))
+	hint_button.add_theme_color_override("font_disabled_color", Color("#706553"))
+	hint_button.add_theme_color_override("icon_disabled_color", Color(1, 1, 1, 0.6))
 
 
 func _can_use_hint() -> bool:
@@ -1285,7 +1317,7 @@ func _show_pause_menu() -> void:
 	var save_notice := "Your discoveries and remaining hints will be saved." if bool(COMFORT_CONFIG.persistent_progress_enabled) else "Your progress is kept until you close the game."
 	exit_message.text = summary + "\n" + save_notice if _session_enabled else "You will start this level again."
 	back_button.disabled = true
-	exit_stay_button.text = "Resume"
+	exit_stay_button.text = "×"
 	exit_leave_button.text = "Save & exit" if _session_enabled else "Leave"
 	restart_button.visible = _session_enabled
 	restart_button.disabled = false
@@ -1299,7 +1331,7 @@ func _request_restart() -> void:
 	_restart_confirming = true
 	exit_title.text = "Restart this level?"
 	exit_message.text = "Your unfinished discoveries and used hints will be reset."
-	exit_stay_button.text = "Cancel"
+	exit_stay_button.text = "×"
 	exit_leave_button.text = "Restart"
 	restart_button.hide()
 	exit_stay_button.grab_focus()
@@ -1410,3 +1442,61 @@ func _mode_has_next() -> bool:
 	if bool(mode_rules.get("campaign_credit", true)):
 		return true
 	return ProgressManager.is_unlocked(LevelManager.get_current_category_id(), str(LevelManager.get_next_level().get("id", "")))
+
+
+# Fit the gameplay group tightly around the artwork. Spare height is outside
+# the group rather than blank strips between the picture, HUD and clues.
+func _configure_compact_game_layout() -> void:
+	var layout := $MainLayout as VBoxContainer
+	layout.alignment = BoxContainer.ALIGNMENT_CENTER
+	layout.add_theme_constant_override("separation", 6)
+	play_area.size_flags_vertical = Control.SIZE_FILL
+	resized.connect(_queue_compact_layout)
+	layout.child_entered_tree.connect(_watch_game_layout_child)
+	for child in layout.get_children():
+		_watch_game_layout_child(child)
+	_queue_compact_layout()
+
+func _watch_game_layout_child(child: Node) -> void:
+	if child is Control and child != play_area:
+		if not child.minimum_size_changed.is_connected(_queue_compact_layout):
+			child.minimum_size_changed.connect(_queue_compact_layout)
+			child.visibility_changed.connect(_queue_compact_layout)
+		_queue_compact_layout()
+
+func _queue_compact_layout() -> void:
+	if _layout_update_pending or not is_inside_tree():
+		return
+	_layout_update_pending = true
+	_update_compact_layout.call_deferred()
+
+func _update_compact_layout() -> void:
+	_layout_update_pending = false
+	if not is_instance_valid(play_area):
+		return
+	var layout := $MainLayout as VBoxContainer
+	var padding := SAFE_LAYOUT.insets(self, GAME_INSETS)
+	var available := Vector2(maxf(1, size.x - padding.x - padding.z), maxf(1, size.y - padding.y - padding.w))
+	var reserved := 0.0
+	var visible_count := 0
+	for child in layout.get_children():
+		if child is Control and child.visible:
+			visible_count += 1
+			if child != play_area:
+				reserved += child.get_combined_minimum_size().y
+	reserved += maxi(visible_count - 1, 0) * layout.get_theme_constant("separation")
+	var desired := available.x * scene_size.y / maxf(scene_size.x, 1.0)
+	var height := maxf(1.0, minf(desired, available.y - reserved))
+	if not is_equal_approx(play_area.custom_minimum_size.y, height):
+		play_area.custom_minimum_size.y = height
+	SAFE_LAYOUT.apply(self, layout, GAME_INSETS)
+	_fit_scene.call_deferred()
+
+func _open_worlds() -> void:
+	if not is_level_completed or _exit_pending or NavigationManager.is_navigating():
+		return
+	_exit_pending = true
+	if not NavigationManager.navigate_to_root(NavigationManager.SCREEN_CATEGORIES):
+		_exit_pending = false
+		completion_overlay.status_label.text = "Couldn't open Explore Worlds. Try again."
+		completion_overlay.status_label.show()

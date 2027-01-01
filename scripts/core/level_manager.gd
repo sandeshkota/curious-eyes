@@ -323,3 +323,11 @@ func is_last_level_in_category() -> bool:
 		return false
 
 	return not has_next_level()
+
+
+func display_level_number(category_id: String, level_id: String, fallback: int = 1) -> int:
+	var entries := get_levels(category_id, true)
+	for index in range(entries.size()):
+		if entries[index].get("id") == level_id:
+			return index + 1
+	return fallback

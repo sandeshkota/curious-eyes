@@ -7,6 +7,13 @@ const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const DANGER_COLOR = Color("#9C4D43")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
+const TOUCH_SCROLL = preload("res://scripts/ui/settings_touch_scroll.gd")
+var options_scroll: ScrollContainer
+var groups: Dictionary = {}
+var group_buttons: Dictionary = {}
+var interface_selector: OptionButton
+var fps_selector: OptionButton
+var hidden_section: VBoxContainer
 var difficulty_selector: OptionButton
 var difficulty_description: Label
 var toggles: Dictionary = {}
@@ -48,7 +55,8 @@ func _ready() -> void:
 	var heading := _label("Settings", 60)
 	layout.add_child(heading)
 
-	var scroll := ScrollContainer.new()
+	var scroll := TOUCH_SCROLL.new()
+	options_scroll = scroll
 	scroll.name = "OptionsScroll"
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -58,37 +66,53 @@ func _ready() -> void:
 	content.add_theme_constant_override("separation", 18)
 	scroll.add_child(content)
 
-	content.add_child(_label("Appearance", 34))
-	_add_toggle(content, "dark_mode", "Dark mode", "Use a darker interface throughout the game. Pictures retain their original colors.")
-	content.add_child(_label("Gameplay", 34))
-	_add_difficulty(content)
-	_add_toggle(content, "tap_feedback", "Tap feedback", "Show gentle visual feedback when tapping objects.")
-	_add_toggle(content, "adaptive_touch", "Touch assistance", "Make small objects easier to select on touchscreens.")
-	_add_toggle(content, "miss_feedback", "Wrong-tap feedback", "Show feedback for taps that miss an object. Requires tap feedback.")
-	content.add_child(_label("Accessibility and comfort", 34))
-	_add_toggle(content, "reduced_motion", "Reduce motion", "Replace animated ripples, object disappearance and completion effects with still visuals.")
-	_add_toggle(content, "large_clues", "Larger clues", "Increase the size of object pictures and names in the scrolling tray.")
-	_add_toggle(content, "clearer_clues", "Clearer clues", "Use stronger contrast on tray labels and hint outlines.")
-	_add_toggle(content, "soft_scene", "Softer scene lighting", "Slightly soften the brightness and colors of the picture.")
-	_add_toggle(content, "break_reminders", "Break reminders", "Show an occasional, dismissible reminder to rest during play.")
-	content.add_child(_label("Audio", 34))
-	_add_toggle(content, "music", "Music", "Play gentle background music.")
-	_add_volume(content, "music", "Music volume")
-	_add_toggle(content, "sound_effects", "Sound effects", "Hear discovery, hint, completion and reward cues.")
-	_add_volume(content, "sound_effects", "Effects volume")
-	_add_toggle(content, "miss_sound", "Wrong-tap sound", "Optional soft sound when a tap misses an object. Requires sound effects.")
-	content.add_child(_label("Saved data", 34))
+	# Basic options are immediately accessible. Expand only the section needed.
+	var appearance := _group(content, "appearance", "Appearance", true)
+	_add_toggle(appearance, "dark_mode", "Dark mode", "Use a darker interface. Pictures retain their original colors.")
+	_add_interface_size(appearance)
+	var gameplay := _group(content, "gameplay", "Gameplay")
+	_add_difficulty(gameplay)
+	var audio := _group(content, "audio", "Audio")
+	_add_toggle(audio, "music", "Music", "Play gentle background music.")
+	_add_volume(audio, "music", "Music volume")
+	_add_toggle(audio, "sound_effects", "Sound effects", "Hear discovery, hint, completion and reward cues.")
+	_add_volume(audio, "sound_effects", "Effects volume")
+
+	var advanced := _group(content, "advanced", "Advanced settings")
+	var touch := _group(advanced, "touch", "Touch & feedback")
+	_add_toggle(touch, "tap_feedback", "Tap feedback", "Show gentle visual feedback when tapping objects.")
+	_add_toggle(touch, "adaptive_touch", "Touch assistance", "Make small objects easier to select on touchscreens.")
+	_add_toggle(touch, "miss_feedback", "Wrong-tap feedback", "Show feedback for taps that miss an object. Requires tap feedback.")
+	_add_toggle(touch, "miss_sound", "Wrong-tap sound", "Optional soft sound for missed taps. Requires sound effects.")
+	var comfort := _group(advanced, "comfort", "Accessibility & comfort")
+	_add_toggle(comfort, "reduced_motion", "Reduce motion", "Replace animated ripples, object disappearance and completion effects with still visuals.")
+	_add_toggle(comfort, "clearer_clues", "Clearer clues", "Use stronger contrast on tray labels and hint outlines.")
+	_add_toggle(comfort, "soft_scene", "Softer scene lighting", "Slightly soften the brightness and colors of the picture.")
+	_add_toggle(comfort, "break_reminders", "Break reminders", "Show an occasional, dismissible reminder to rest during play.")
+	var data := _group(advanced, "data", "Saved data")
 	restore_defaults_button = _action_button("Restore default settings")
-	content.add_child(restore_defaults_button)
+	data.add_child(restore_defaults_button)
 	restore_defaults_button.pressed.connect(_reset)
 	reset_progress_button = _action_button("Reset all progress")
 	_style_danger(reset_progress_button)
-	content.add_child(reset_progress_button)
-	content.add_child(_label("Clear completed levels and earned rewards. Your settings stay the same.", 28, true))
+	data.add_child(reset_progress_button)
+	data.add_child(_label("Clear completed and unfinished levels and rewards. Your settings stay the same.", 28, true))
 	reset_progress_button.pressed.connect(_request_progress_reset)
 
+	hidden_section = VBoxContainer.new()
+	hidden_section.name = "HiddenSettingsSection"
+	content.add_child(hidden_section)
+	var hidden := _group(hidden_section, "hidden", "Hidden settings")
+	_add_fps_selector(hidden)
 	if PERF_CONFIG.diagnostics_enabled:
-		_add_performance_diagnostics(content)
+		_add_performance_diagnostics(hidden)
+	var relock := _action_button("Hide hidden settings")
+	hidden.add_child(relock)
+	relock.pressed.connect(func():
+		if not _action_blocked() and SettingsManager.set_hidden_settings_unlocked(false):
+			_set_status("Hidden settings disabled.")
+	)
+	_make_touch_friendly(content)
 
 	status = _label("", 28, true)
 	status.name = "SettingsStatus"
@@ -106,6 +130,99 @@ func _ready() -> void:
 	_refresh()
 	_set_status(SettingsManager.last_error)
 
+
+func _group(parent: VBoxContainer, id: String, title: String, expanded: bool = false) -> VBoxContainer:
+	var shell := VBoxContainer.new()
+	shell.name = id.capitalize() + "Group"
+	shell.add_theme_constant_override("separation", 10)
+	parent.add_child(shell)
+	var button := _action_button("")
+	button.name = id.capitalize() + "Header"
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.custom_minimum_size.y = 90
+	shell.add_child(button)
+	var body := VBoxContainer.new()
+	body.name = id.capitalize() + "Content"
+	body.add_theme_constant_override("separation", 10)
+	shell.add_child(body)
+	groups[id] = body
+	group_buttons[id] = button
+	button.set_meta("group_title", title)
+	_set_group_expanded(id, expanded)
+	button.pressed.connect(func():
+		if not _action_blocked():
+			_set_group_expanded(id, not body.visible)
+	)
+	return body
+
+func _set_group_expanded(id: String, expanded: bool) -> void:
+	groups[id].visible = expanded
+	var button: Button = group_buttons[id]
+	button.text = ("−  " if expanded else "+  ") + str(button.get_meta("group_title"))
+	button.accessibility_name = str(button.get_meta("group_title")) + (" expanded" if expanded else " collapsed")
+
+func _action_blocked() -> bool:
+	return (is_instance_valid(reset_confirmation) and reset_confirmation.visible) or (is_instance_valid(options_scroll) and options_scroll.blocks_action())
+
+func _make_touch_friendly(node: Node) -> void:
+	# Allow ScrollContainer to receive the drag from cards and buttons rather
+	# than forcing the user to grab the narrow scrollbar. Sliders remain native.
+	if node is Control and not node is HSlider:
+		node.mouse_filter = Control.MOUSE_FILTER_PASS
+	if node is BaseButton:
+		node.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	for child in node.get_children():
+		if child is Control:
+			_make_touch_friendly(child)
+
+func _add_interface_size(parent: VBoxContainer) -> void:
+	parent.add_child(_label("Game text & clue size", 32))
+	interface_selector = OptionButton.new()
+	interface_selector.name = "InterfaceSize"
+	interface_selector.custom_minimum_size.y = 104
+	interface_selector.add_theme_font_size_override("font_size", 36)
+	interface_selector.accessibility_name = "Game text and clue size"
+	UI_STYLE.apply_secondary_button(interface_selector)
+	for id in ["small", "medium", "large"]:
+		interface_selector.add_item(id.capitalize())
+		interface_selector.set_item_metadata(interface_selector.item_count - 1, id)
+	interface_selector.get_popup().add_theme_font_size_override("font_size", 36)
+	interface_selector.get_popup().add_theme_constant_override("v_separation", 28)
+	parent.add_child(interface_selector)
+	interface_selector.item_selected.connect(func(index: int):
+		if _action_blocked():
+			_refresh()
+			return
+		if SettingsManager.set_interface_size(str(interface_selector.get_item_metadata(index))):
+			_set_status("Size saved.")
+		else:
+			_refresh()
+			_set_status(SettingsManager.last_error)
+	)
+
+func _add_fps_selector(parent: VBoxContainer) -> void:
+	parent.add_child(_label("Frame rate limit", 32))
+	fps_selector = OptionButton.new()
+	fps_selector.name = "FrameRateLimit"
+	fps_selector.custom_minimum_size.y = 104
+	fps_selector.add_theme_font_size_override("font_size", 34)
+	UI_STYLE.apply_secondary_button(fps_selector)
+	for value in SettingsManager.FPS_OPTIONS:
+		fps_selector.add_item("Automatic" if value == 0 else "%d FPS" % value)
+		fps_selector.set_item_metadata(fps_selector.item_count - 1, value)
+	fps_selector.get_popup().add_theme_font_size_override("font_size", 34)
+	parent.add_child(fps_selector)
+	parent.add_child(_label("Automatic uses the normal device limit. Higher FPS may use more battery.", 26, true))
+	fps_selector.item_selected.connect(func(index: int):
+		if _action_blocked():
+			_refresh()
+			return
+		if SettingsManager.set_fps_cap(int(fps_selector.get_item_metadata(index))):
+			_set_status("Frame rate saved.")
+		else:
+			_refresh()
+			_set_status(SettingsManager.last_error)
+	)
 
 func _label(text: String, font_size: int, secondary: bool = false) -> Label:
 	var label := Label.new()
@@ -154,7 +271,7 @@ func _add_difficulty(parent: VBoxContainer) -> void:
 	difficulty_selector.item_selected.connect(_difficulty_changed)
 
 func _difficulty_changed(index: int) -> void:
-	if reset_confirmation.visible:
+	if _action_blocked():
 		_refresh()
 		return
 	if SettingsManager.set_difficulty(str(difficulty_selector.get_item_metadata(index))):
@@ -206,6 +323,9 @@ func _add_volume(parent: VBoxContainer, key: String, title: String) -> void:
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(heading)
 	var value := _label("", 32, true)
+	value.autowrap_mode = TextServer.AUTOWRAP_OFF
+	value.custom_minimum_size.x = 128
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
 	var slider := HSlider.new()
 	slider.min_value = 0.0
@@ -237,7 +357,7 @@ func _volume_drag_ended(changed: bool, key: String) -> void:
 
 
 func _save_volume(value: float, key: String) -> void:
-	if reset_confirmation.visible:
+	if _action_blocked():
 		_refresh()
 		return
 	if SettingsManager.set_volume(key, value):
@@ -276,6 +396,15 @@ func _style_danger(button: Button) -> void:
 
 
 func _refresh() -> void:
+	for i in interface_selector.item_count:
+		if interface_selector.get_item_metadata(i) == SettingsManager.interface_size:
+			interface_selector.select(i)
+	for i in fps_selector.item_count:
+		if fps_selector.get_item_metadata(i) == SettingsManager.fps_cap:
+			fps_selector.select(i)
+	hidden_section.visible = SettingsManager.hidden_settings_unlocked
+	if not hidden_section.visible:
+		_set_group_expanded("hidden", false)
 	for i in difficulty_selector.item_count:
 		if difficulty_selector.get_item_metadata(i) == SettingsManager.difficulty_mode:
 			difficulty_selector.select(i)
@@ -302,7 +431,7 @@ func _set_status(message: String) -> void:
 
 
 func _changed(value: bool, key: String) -> void:
-	if reset_confirmation.visible:
+	if _action_blocked():
 		_refresh()
 		return
 	if SettingsManager.set_preference(key, value):
@@ -313,7 +442,7 @@ func _changed(value: bool, key: String) -> void:
 
 
 func _reset() -> void:
-	if reset_confirmation.visible:
+	if _action_blocked():
 		return
 	if SettingsManager.reset_defaults():
 		_set_status("Default settings restored.")
@@ -366,6 +495,11 @@ func _fit_reset_panel() -> void:
 
 func _set_options_disabled(disabled: bool) -> void:
 	difficulty_selector.disabled = disabled
+	interface_selector.disabled = disabled
+	fps_selector.disabled = disabled
+	options_scroll.guarded = disabled
+	for button in group_buttons.values():
+		button.disabled = disabled
 	for key in toggles:
 		toggles[key].disabled = disabled
 	for key in volume_sliders:
@@ -376,7 +510,7 @@ func _set_options_disabled(disabled: bool) -> void:
 
 
 func _request_progress_reset() -> void:
-	if _reset_in_progress or reset_confirmation.visible or NavigationManager.is_navigating():
+	if _reset_in_progress or _action_blocked() or NavigationManager.is_navigating():
 		return
 	reset_message.text = "All completed and unfinished levels, stars, trophies and achievements will be cleared. Your settings will stay the same. This cannot be undone."
 	_set_options_disabled(true)
@@ -435,15 +569,21 @@ func _add_performance_diagnostics(content: VBoxContainer) -> void:
 	performance_panel.add_child(performance_report)
 	performance_refresh_button = _action_button("Refresh report")
 	performance_panel.add_child(performance_refresh_button)
-	performance_refresh_button.pressed.connect(_refresh_performance_report)
+	performance_refresh_button.pressed.connect(func():
+		if not _action_blocked() and SettingsManager.hidden_settings_unlocked:
+			_refresh_performance_report()
+	)
 	performance_cache_button = _action_button("Clear preview cache")
 	performance_panel.add_child(performance_cache_button)
 	performance_cache_button.pressed.connect(func():
-		PERF_TEXTURES.clear_previews()
-		_refresh_performance_report()
+		if not _action_blocked() and SettingsManager.hidden_settings_unlocked:
+			PERF_TEXTURES.clear_previews()
+			_refresh_performance_report()
 	)
 	performance_panel.hide()
 	performance_button.pressed.connect(func():
+		if _action_blocked() or not SettingsManager.hidden_settings_unlocked:
+			return
 		performance_panel.visible = not performance_panel.visible
 		if performance_panel.visible:
 			_refresh_performance_report()

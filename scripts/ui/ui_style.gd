@@ -291,8 +291,19 @@ static func apply_theme(screen: Control) -> void:
 	apply_branch(screen, dark)
 
 
+static var _blank_radio_icon: ImageTexture
+
+static func style_dropdown(button: OptionButton) -> void:
+	if _blank_radio_icon == null:
+		_blank_radio_icon = ImageTexture.create_from_image(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+	var popup := button.get_popup()
+	for name in ["radio_checked", "radio_unchecked", "radio_checked_disabled", "radio_unchecked_disabled"]:
+		popup.add_theme_icon_override(name, _blank_radio_icon)
+
 static func apply_branch(node: Node, dark: bool) -> void:
-	if node is Control:
+	if node is OptionButton:
+		style_dropdown(node)
+	if node is Control and not node.has_meta("_ce_fixed_palette"):
 		var saved: Dictionary = node.get_meta("_ce_theme_originals", {})
 		if node is ColorRect and node.name == "Background":
 			_apply_color_property(node, "color", node.color, saved, dark)

@@ -87,7 +87,7 @@ func _run() -> void:
 		finish()
 		return
 	var game = current_scene
-	check(game._session_enabled and game.back_button.text == "Pause", "Pause available for registered adventure")
+	check(game._session_enabled and game.back_button.text == "Back", "Back opens pause controls for registered adventure")
 	# Validate the actual runtime configuration (not just the pure resolver).
 	game._apply_validated_level(custom)
 	check(game.hint_controller.hint_limit == 4 and game.target_input_controller.minimum_touch_target == 80.0 and game.target_input_controller.maximum_touch_padding == 19.5, "Runtime applies profile overrides")

@@ -102,14 +102,15 @@ func _run() -> void:
 	check(nav.navigate_to_root("settings"), "Open Settings")
 	await settle()
 	var screen = current_scene
-	check(screen.toggles.size() == settings.DEFAULTS.size(), "All preference controls")
+	check(screen.toggles.size() == settings.DEFAULTS.size() - 1 and screen.interface_selector.item_count == 3, "All preference controls")
 	check(screen.toggles["reduced_motion"].text == "OFF" and screen.toggles["miss_feedback"].text == "ON", "Explicit toggle labels")
-	for key in ["reduced_motion", "large_clues", "clearer_clues", "soft_scene", "break_reminders"]:
+	screen.interface_selector.item_selected.emit(2)
+	for key in ["reduced_motion", "clearer_clues", "soft_scene", "break_reminders"]:
 		screen.toggles[key].button_pressed = true
 	screen.toggles["miss_feedback"].button_pressed = false
 	check(settings.enabled("reduced_motion") and settings.enabled("large_clues") and settings.enabled("clearer_clues") and settings.enabled("soft_scene") and settings.enabled("break_reminders") and not settings.enabled("miss_feedback"), "Controls update all comfort preferences")
 	check(screen.back.get_global_rect().end.y <= screen.get_global_rect().end.y + 1, "Fixed Back fits portrait")
-	check(screen.toggles["large_clues"].custom_minimum_size.y >= 100, "Large touch controls retained")
+	check(screen.interface_selector.custom_minimum_size.y >= 100, "Large touch controls retained")
 	settings.reload_settings()
 	check(settings.enabled("large_clues") and settings.enabled("soft_scene") and settings.enabled("reduced_motion") and not settings.enabled("miss_feedback"), "Comfort preferences persist on reload")
 	check(settings.has_seen_tutorial(1) and not settings.enabled("music"), "Other preferences remain unchanged")
@@ -209,7 +210,7 @@ func _run() -> void:
 	set_pref("clearer_clues", false)
 	set_pref("soft_scene", false)
 	await settle()
-	check(item.icon_container.custom_minimum_size == Vector2(100, 100) and item.object_name.get_theme_font_size("font_size") == 22, "Normal clue size restored")
+	check(item.icon_container.custom_minimum_size == Vector2(136, 136) and item.object_name.get_theme_font_size("font_size") == 30, "Normal clue size restored")
 	check(item.get_theme_stylebox("panel").get_border_width(SIDE_LEFT) == 1, "Normal tray border restored")
 	check(game.scene_content.modulate == Color.WHITE, "Normal scene lighting restored")
 	check(game.target_objects.size() == 4 and game.found_objects.size() == 1 and item.is_found, "Live preferences preserve target and progress state")

@@ -42,7 +42,7 @@ func _run() -> void:
 	_check(game.hint_button.get_parent() == game.top_bar and game.get_node_or_null("MainLayout/HintBar") == null, "Hint is inside top bar; old row removed")
 	_check(game.hint_button.icon != null and game.hint_button.tooltip_text == "Hint: 3 remaining", "Compact icon and accessible count")
 	_check(game.hint_button.accessibility_name == "Hint: 3 remaining", "Accessible description")
-	_check(game.hint_button.size.x >= 144.0 and game.hint_button.size.x <= 192.0, "Compact generous-width target")
+	_check(game.hint_button.size.x >= 128.0 and game.hint_button.size.x <= 160.0, "Compact generous-width target")
 	_check(_header_layout_ok(game), "Header fits without overlapping Back, progress or artwork")
 	_check(game.get_node("MainLayout/TopBarMargin").size.y <= 160.1, "Original 160-unit header height maintained")
 	# Check representative display ratios, including a long level name and

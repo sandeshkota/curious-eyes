@@ -125,7 +125,9 @@ func _run() -> void:
 	check(nav.navigate_to_root("settings"), "Open Settings diagnostics")
 	await settle()
 	var settings = current_scene
-	check(settings.performance_button != null and not settings.performance_panel.visible, "Diagnostics collapsed by default")
+	check(settings.performance_button != null and not settings.performance_panel.visible and not settings.hidden_section.visible, "Diagnostics collapsed by default")
+	root.get_node("SettingsManager").set_hidden_settings_unlocked(true)
+	settings._set_group_expanded("hidden", true)
 	settings.performance_button.pressed.emit()
 	check(settings.performance_panel.visible and settings.performance_report.text.contains("Preview cache"), "Local report displays cache and device snapshot")
 	settings.performance_cache_button.pressed.emit()

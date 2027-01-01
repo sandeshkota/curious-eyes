@@ -19,7 +19,7 @@ func configure(category_id: String, entry: Dictionary, index: int, scheduler: No
 	level_id = str(entry.get("id", ""))
 	var data := PREVIEW.read(str(entry.get("path", "")), level_id)
 	available = not data.is_empty()
-	level_number = int(data.get("level_number", index + 1))
+	level_number = index + 1
 	level_name = str(data.get("name", "Level unavailable"))
 	locked = not ProgressManager.is_unlocked(category_id, level_id) if unlocked == null else not bool(unlocked)
 	completed = ProgressManager.mode_completed(level_id, SettingsManager.gameplay_mode)
