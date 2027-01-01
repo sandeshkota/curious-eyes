@@ -1,89 +1,115 @@
 {
   "schema_version": 1,
   "categories": [
-	{
-	  "id": "everyday_world",
-	  "name": "Everyday World",
-	  "description": "Discover hidden objects in familiar places.",
-	  "thumbnail": null,
-	  "enabled": true,
-	  "levels": [
-		{
-		  "id": "level_002",
-		  "path": "res://levels/level_002.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_003",
-		  "path": "res://levels/level_003.json",
-		  "enabled": true
-		}
-	  ]
-	},
-	{
-	  "id": "nature_adventures",
-	  "name": "Nature Adventures",
-	  "description": "Explore the wonders of the natural world.",
-	  "thumbnail": null,
-	  "enabled": true,
-	  "levels": []
-	},
-	{
-	  "id": "random_test",
-	  "name": "Random Test",
-	  "description": "",
-	  "enabled": true,
-	  "levels": [
-		{
-		  "id": "level_001",
-		  "path": "res://levels/level_001.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_008",
-		  "path": "res://levels/level_008.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_009",
-		  "path": "res://levels/level_009.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_010",
-		  "path": "res://levels/level_010.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_013",
-		  "path": "res://levels/level_013.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_014",
-		  "path": "res://levels/level_014.json",
-		  "enabled": true
-		},
-		{
-		  "id": "level_015",
-		  "path": "res://levels/level_015.json",
-		  "enabled": true
-		}
-	  ]
-	},
-	{
-	  "id": "secret",
-	  "name": "Secret",
-	  "description": "secrecy",
-	  "enabled": true,
-	  "levels": [
-		{
-		  "id": "level_016",
-		  "path": "res://levels/level_016.json",
-		  "enabled": true
-		}
-	  ],
-	  "unlock_code_hash": "0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a"
-	}
+    {
+      "id": "everyday_world",
+      "name": "Everyday World",
+      "description": "Discover hidden objects in familiar places.",
+      "thumbnail": null,
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_002",
+          "path": "res://levels/level_002.json",
+          "enabled": true
+        },
+        {
+          "id": "level_003",
+          "path": "res://levels/level_003.json",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "nature_adventures",
+      "name": "Nature Adventures",
+      "description": "Explore the wonders of the natural world.",
+      "thumbnail": null,
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_017",
+          "path": "res://levels/level_017.json",
+          "enabled": true
+        },
+        {
+          "id": "level_018",
+          "path": "res://levels/level_018.json",
+          "enabled": true
+        },
+        {
+          "id": "level_019",
+          "path": "res://levels/level_019.json",
+          "enabled": true
+        },
+        {
+          "id": "level_020",
+          "path": "res://levels/level_020.json",
+          "enabled": true
+        },
+        {
+          "id": "level_021",
+          "path": "res://levels/level_021.json",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "random_test",
+      "name": "Random Test",
+      "description": "",
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_001",
+          "path": "res://levels/level_001.json",
+          "enabled": true
+        },
+        {
+          "id": "level_008",
+          "path": "res://levels/level_008.json",
+          "enabled": true
+        },
+        {
+          "id": "level_009",
+          "path": "res://levels/level_009.json",
+          "enabled": true
+        },
+        {
+          "id": "level_010",
+          "path": "res://levels/level_010.json",
+          "enabled": true
+        },
+        {
+          "id": "level_013",
+          "path": "res://levels/level_013.json",
+          "enabled": true
+        },
+        {
+          "id": "level_014",
+          "path": "res://levels/level_014.json",
+          "enabled": true
+        },
+        {
+          "id": "level_015",
+          "path": "res://levels/level_015.json",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "secret",
+      "name": "Secret",
+      "description": "secrecy",
+      "enabled": true,
+      "levels": [
+        {
+          "id": "level_016",
+          "path": "res://levels/level_016.json",
+          "enabled": true
+        }
+      ],
+      "unlock_code_hash": "0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a"
+    }
   ]
 }
