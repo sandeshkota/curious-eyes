@@ -7,6 +7,9 @@ const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 var home_art: TextureRect
+var close_app_button: Button
+var close_popup: Control
+const MODAL_CARD = preload("res://scripts/ui/modal_card.gd")
 @export_file("*.png", "*.webp", "*.jpg", "*.jpeg") var home_background_path: String = "res://assets/backgrounds/garden_001.png"
 const LEVEL_PREVIEW = preload("res://scripts/ui/level_preview.gd")
 const CONFIG = preload("res://resources/game_config.tres")
@@ -57,6 +60,7 @@ func _ready() -> void:
 	play_button.get_parent().move_child(mode_selector, 0)
 	mode_selector.mode_changed.connect(func(): play_button.text = _play_label())
 
+	_build_exit_option()
 	_configure_footer()
 
 	_clear_status()
@@ -103,7 +107,7 @@ func _configure_footer() -> void:
 
 func _on_play_pressed() -> void:
 
-	if _is_starting_game:
+	if _is_starting_game or close_popup.visible:
 		return
 
 	if NavigationManager.is_navigating():
@@ -227,7 +231,7 @@ func _apply_visual_style() -> void:
 
 func _on_explore_pressed() -> void:
 
-	if _is_starting_game:
+	if _is_starting_game or close_popup.visible:
 		return
 
 	if NavigationManager.is_navigating():
@@ -259,7 +263,7 @@ func _on_explore_pressed() -> void:
 		status_label.show()
 
 func _on_settings_pressed() -> void:
-	if _is_starting_game or NavigationManager.is_navigating():
+	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_SETTINGS):
 		status_label.text = "Couldn't open settings. Try again!"
@@ -267,7 +271,7 @@ func _on_settings_pressed() -> void:
 
 
 func _on_rewards_pressed() -> void:
-	if _is_starting_game or NavigationManager.is_navigating() or not REWARD_CATALOG.enabled():
+	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not REWARD_CATALOG.enabled():
 		return
 	_clear_status()
 	rewards_button.disabled = true
@@ -278,7 +282,7 @@ func _on_rewards_pressed() -> void:
 
 
 func _on_tutorial_pressed() -> void:
-	if _is_starting_game or NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
+	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to_tutorial(false):
@@ -287,7 +291,7 @@ func _on_tutorial_pressed() -> void:
 
 
 func _on_about_pressed() -> void:
-	if _is_starting_game or NavigationManager.is_navigating():
+	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_ABOUT):
@@ -340,3 +344,48 @@ func _fallback_home_art() -> String:
 			if not path.is_empty() and ResourceLoader.exists(path, "Texture2D"):
 				return path
 	return ""
+
+func _build_exit_option() -> void:
+	close_app_button = Button.new()
+	close_app_button.name = "CloseAppButton"
+	close_app_button.text = "Close App"
+	close_app_button.custom_minimum_size.y = 88
+	close_app_button.add_theme_font_size_override("font_size", 30)
+	UI_STYLE.apply_secondary_button(close_app_button)
+	play_button.get_parent().add_child(close_app_button)
+	close_app_button.pressed.connect(_request_close)
+	close_popup = MODAL_CARD.new()
+	add_child(close_popup)
+	close_popup.title_label.text = "Close Curious Eyes?"
+	close_popup.action_button.text = "Close App"
+	var message := Label.new()
+	message.text = "Are you sure you want to exit?"
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.add_theme_font_size_override("font_size", 30)
+	message.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	close_popup.add_content(message)
+	close_popup.action_button.pressed.connect(_confirm_close)
+	close_popup.dismissed.connect(func(): close_app_button.grab_focus())
+
+func _request_close() -> void:
+	if NavigationManager.is_navigating() or _is_starting_game:
+		return
+	if OS.has_feature("web"):
+		# A browser cannot reliably close a tab it did not create.
+		close_popup.action_button.text = "OK"
+		close_popup.title_label.text = "Close the browser tab to exit"
+	close_popup.show_card()
+
+func _confirm_close() -> void:
+	if not close_popup.visible:
+		return
+	if OS.has_feature("web"):
+		close_popup.dismiss()
+		return
+	get_tree().quit()
+
+func handle_system_back() -> void:
+	if close_popup.visible:
+		close_popup.dismiss()
+	else:
+		_request_close()

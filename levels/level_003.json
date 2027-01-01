@@ -52,19 +52,19 @@
       "id": "sunglasses_01",
       "name": "Sunglasses",
       "position": {
-        "x": 0.8164659,
-        "y": 0.9021837
+        "x": 0.9329916,
+        "y": 0.9259018
       },
       "color": "#78A38B",
       "sprite": {
         "path": "res://assets/objects/everyday_world/misc/sunglasses_01.png",
-        "width": 120,
-        "height": 76.129
+        "width": 138.391,
+        "height": 87.797
       },
       "hitbox": {
         "type": "rectangle",
-        "width": 113.906,
-        "height": 70.039
+        "width": 131.363,
+        "height": 80.773
       }
     },
     {
@@ -104,6 +104,68 @@
         "width": 112.969,
         "height": 100.226
       }
+    }
+  ],
+  "decorations": [
+    {
+      "id": "decor_apple_01",
+      "position": {
+        "x": 0.5096852,
+        "y": 0.4973517
+      },
+      "sprite": {
+        "path": "res://assets/objects/garden/apple_01.png",
+        "width": 180,
+        "height": 120
+      },
+      "layer": "foreground",
+      "opacity": 1,
+      "draw_order": 0
+    },
+    {
+      "id": "decor_book_01",
+      "position": {
+        "x": 0.3286204,
+        "y": 0.8339492
+      },
+      "sprite": {
+        "path": "res://assets/objects/garden/book_01.png",
+        "width": 180,
+        "height": 145.054
+      },
+      "layer": "foreground",
+      "opacity": 1,
+      "draw_order": 1
+    },
+    {
+      "id": "decor_book_01_2",
+      "position": {
+        "x": 0.8021502,
+        "y": 0.582935
+      },
+      "sprite": {
+        "path": "res://assets/objects/garden/book_01.png",
+        "width": 129.4,
+        "height": 104.277
+      },
+      "layer": "foreground",
+      "opacity": 1,
+      "draw_order": 2
+    },
+    {
+      "id": "decor_egg_01",
+      "position": {
+        "x": 0.4887917,
+        "y": 0.3527292
+      },
+      "sprite": {
+        "path": "res://assets/objects/garden/egg_01.png",
+        "width": 81.566,
+        "height": 106.576
+      },
+      "layer": "foreground",
+      "opacity": 1,
+      "draw_order": 3
     }
   ]
 }

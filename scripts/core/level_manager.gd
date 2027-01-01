@@ -2,6 +2,10 @@
 extends Node
 
 signal registry_loaded
+signal world_unlocked(category_id: String)
+const WORLD_CODES = preload("res://scripts/core/world_codes.gd")
+var unlock_save_path := "user://world_unlocks_v1.cfg"
+var _world_unlocks: Dictionary = {}
 signal level_selected(category_id: String, level_id: String)
 
 const REGISTRY_PATH: String = "res://levels/level_registry.json"
@@ -18,6 +22,7 @@ var _is_loaded: bool = false
 # --------------------------------------------------
 
 func _ready() -> void:
+	reload_world_unlocks()
 	load_registry()
 
 
@@ -95,7 +100,7 @@ func get_categories(
 	var result: Array[Dictionary] = []
 
 	for category in _categories:
-		if enabled_only and not category.get("enabled", true):
+		if enabled_only and not is_category_available(category):
 			continue
 
 		result.append(category.duplicate(true))
@@ -134,7 +139,7 @@ func get_levels(
 	if category.is_empty():
 		return result
 
-	if enabled_only and not category.get("enabled", true):
+	if enabled_only and not is_category_available(category):
 		return result
 
 	for level in category.get("levels", []):
@@ -187,8 +192,8 @@ func select_level(
 		push_warning("Category not found: " + category_id)
 		return false
 
-	if not category.get("enabled", true):
-		push_warning("Category is disabled: " + category_id)
+	if not is_category_available(category):
+		push_warning("Category is disabled or locked: " + category_id)
 		return false
 
 	var level := get_level(category_id, level_id)
@@ -331,3 +336,48 @@ func display_level_number(category_id: String, level_id: String, fallback: int =
 		if entries[index].get("id") == level_id:
 			return index + 1
 	return fallback
+
+# Locked categories are excluded from all playable queries, including Continue.
+func is_category_available(category: Dictionary) -> bool:
+	if category.is_empty() or not bool(category.get("enabled", true)):
+		return false
+	var digest := str(category.get("unlock_code_hash", ""))
+	return digest.is_empty() or _world_unlocks.get(str(category.get("id", "")), "") == digest
+
+func reload_world_unlocks() -> void:
+	_world_unlocks.clear()
+	var file := ConfigFile.new()
+	if file.load(unlock_save_path) != OK:
+		return
+	var version: Variant = file.get_value("meta", "version", 0)
+	if not version is int or version != 1 or not file.has_section("worlds"):
+		return
+	for id in file.get_section_keys("worlds"):
+		var value: Variant = file.get_value("worlds", id)
+		if WORLD_CODES.valid_digest(value):
+			_world_unlocks[id] = value
+
+## Return a structured result without exposing hashes or hidden world names.
+func redeem_world_code(code: String) -> Dictionary:
+	var digest := WORLD_CODES.code_digest(code)
+	if digest.is_empty():
+		return {"ok": false, "message": "Enter a valid world code."}
+	for category in _categories:
+		if not bool(category.get("enabled", true)) or category.get("unlock_code_hash", "") != digest:
+			continue
+		var id := str(category["id"])
+		if is_category_available(category):
+			return {"ok": true, "already": true, "category_id": id, "message": "This world is already unlocked."}
+		var next := _world_unlocks.duplicate()
+		next[id] = digest
+		var file := ConfigFile.new()
+		file.set_value("meta", "version", 1)
+		for key in next:
+			file.set_value("worlds", key, next[key])
+		var temp := unlock_save_path + ".tmp"
+		if file.save(temp) != OK or DirAccess.rename_absolute(temp, unlock_save_path) != OK:
+			return {"ok": false, "message": "Couldn't save the unlocked world. Try again."}
+		_world_unlocks = next
+		world_unlocked.emit(id)
+		return {"ok": true, "category_id": id, "message": "Unlocked: " + str(category["name"])}
+	return {"ok": false, "message": "Code not recognized. Check it and try again."}

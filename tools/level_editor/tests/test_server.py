@@ -39,6 +39,66 @@ class EditorTests(unittest.TestCase):
         return self.project.save({"data": self.data, **kwargs})
     def registration(self, result, category="a"):
         return {"path": result["path"], "version": result["version"], "category": category, "registry_version": self.project.registry_data()["version"], "enabled": True}
+    def token(self):
+        return self.project.registry_data()["version"]
+
+    def test_code_locked_category_create_update_and_clear(self):
+        import hashlib
+        code = " Garden-81 "
+        request = {"id": "secret", "name": "Secret", "unlock_code": code,
+                   "enabled": True, "registry_version": self.token()}
+        created = self.project.create_category(request)
+        row = created["data"]["categories"][-1]
+        self.assertEqual(row["unlock_code_hash"], hashlib.sha256(b"GARDEN-81").hexdigest())
+        self.assertNotIn("Garden-81", self.project.registry.read_text())
+        with self.assertRaises(Problem):
+            self.project.create_category({**request, "id": "other", "registry_version": self.token()})
+        with self.assertRaises(Problem):
+            self.project.create_category({**request, "id": "other", "unlock_code": "bad!", "registry_version": self.token()})
+        updated = self.project.update_category({"id": "secret", "name": "Secret world", "enabled": True,
+                                                "unlock_code": "", "registry_version": self.token()})
+        self.assertEqual(updated["data"]["categories"][-1]["unlock_code_hash"], row["unlock_code_hash"])
+        changed = self.project.update_category({"id": "secret", "name": "Secret world", "enabled": True,
+                                                "unlock_code": "NEW-CODE", "registry_version": self.token()})
+        self.assertNotEqual(changed["data"]["categories"][-1]["unlock_code_hash"], row["unlock_code_hash"])
+        cleared = self.project.update_category({"id": "secret", "name": "Public", "enabled": True,
+                                                "clear_unlock_code": True, "registry_version": self.token()})
+        self.assertNotIn("unlock_code_hash", cleared["data"]["categories"][-1])
+
+    def test_enable_disable_and_delete_category_preserve_level_files(self):
+        saved = self.save()
+        self.project.register({**self.registration(saved), "enabled": False})
+        entry = self.project.registry_data()["data"]["categories"][0]["levels"][0]
+        request = {"category":"a", "id":entry["id"], "path":entry["path"],
+                   "enabled":True, "registry_version":self.token()}
+        old_bytes = self.project.level_path(saved["path"]).read_bytes()
+        with self.assertRaises(Problem):
+            self.project.set_level_enabled({**request, "registry_version":"stale"})
+        result = self.project.set_level_enabled(request)
+        self.assertTrue(result["data"]["categories"][0]["levels"][0]["enabled"])
+        self.assertEqual(self.project.level_path(saved["path"]).read_bytes(), old_bytes)
+        self.project.set_level_enabled({**request, "enabled":False, "registry_version":self.token()})
+        self.assertFalse(self.project.registry_data()["data"]["categories"][0]["levels"][0]["enabled"])
+        with self.assertRaises(Problem):
+            self.project.delete_category({"id":"a", "confirm_id":"b", "registry_version":self.token()})
+        result = self.project.delete_category({"id":"a", "confirm_id":"a", "registry_version":self.token()})
+        self.assertEqual([c["id"] for c in result["data"]["categories"]], ["b"])
+        self.assertEqual(self.project.level_path(saved["path"]).read_bytes(), old_bytes)
+        self.assertIn(saved["path"], [l["path"] for l in self.project.list_levels()])
+        self.assertTrue(list(self.project.backups.rglob("*.bak")))
+
+    def test_enable_invalid_level_and_delete_validation_failure_are_atomic(self):
+        saved = self.save()
+        self.project.register({**self.registration(saved), "enabled": False})
+        self.errors = ["Bad content"]
+        before = self.project.registry_data()
+        with self.assertRaises(Problem):
+            self.project.set_level_enabled({"category":"a", "id":self.data["id"], "path":saved["path"],
+                                            "enabled":True, "registry_version":self.token()})
+        with self.assertRaises(Problem):
+            self.project.delete_category({"id":"a", "confirm_id":"a", "registry_version":self.token()})
+        self.assertEqual(self.project.registry_data(), before)
+
     def test_save_and_backup(self):
         saved = self.save()
         self.assertEqual(self.project.read(saved["path"])["data"], self.data)

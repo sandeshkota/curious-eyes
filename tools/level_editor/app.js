@@ -234,8 +234,10 @@ function foregroundRows(data){
   }
   return rows;
 }
+function targetsVisible(){return EditorModel.layerVisibility($("layerView").value,state.mode==="preview",$("showDecorations").checked).targets;}
+function decorationsVisible(){return EditorModel.layerVisibility($("layerView").value,state.mode==="preview",$("showDecorations").checked).decorations;}
 function drawDecorations(data,layer,preview){
-  if(!preview&&!$("showDecorations").checked)return;
+  if(!decorationsVisible())return;
   for(const d of DecorationModel.ordered(data,layer)){
     const im=image(d.sprite.path),dim=spriteSize(d);if(!ready(im)||!dim)continue;
     const c=G.center(d,data.scene_size);ctx.save();ctx.translate(c.x,c.y);ctx.rotate((d.rotation_degrees??0)*Math.PI/180);ctx.globalAlpha=d.opacity??1;
@@ -366,6 +368,9 @@ function renderMetadata(){
   if(current){
     const entry=current.levels.find(l=>l.path===state.path);
     details.append(node("p","category-value","Category: "+current.name+(current.enabled===false?" (disabled)":"")+(entry.enabled===false?" · Level disabled":"")));
+    const toggle=button(entry.enabled===false?"Enable level":"Disable level",()=>setLevelEnabled(current.id,entry),"full-width");
+    toggle.disabled=state.busy||dirty()||state.mode!=="edit";
+    details.append(toggle);
   }else{
     field(grid,"Category (for registration)",state.category,v=>state.category=v,{wide:true,options:state.boot.registry.data.categories.map(c=>({value:c.id,label:c.name+(c.enabled===false?" (disabled)":"")}))});
     details.append(node("p","help","Not registered yet."));
@@ -695,13 +700,32 @@ function renderLevelList(){
   const root=$("levelTree");clearGroup(root);
   for(const category of EditorModel.levelGroups(state.boot.registry.data,state.boot.levels).sort((a,b)=>Number(!!a.unregistered)-Number(!!b.unregistered)||EditorFeatures.compare(a.name,b.name,prefs.categorySort))){
     const body=group(root,levelGroupKey(category.unregistered?null:category),category.name+(category.enabled?"":" (disabled)"),true,category.items.length);
+    if(!category.unregistered){
+      const original=state.boot.registry.data.categories.find(c=>c.id===category.id);
+      const actions=node("div","category-actions");
+      const edit=button("Edit world",()=>openCategory(original));
+      const remove=button("Delete category",()=>deleteCategory(original),"danger");
+      edit.disabled=remove.disabled=state.busy||state.mode!=="edit";
+      actions.append(edit,remove);body.append(actions);
+      if(original.unlock_code_hash)body.append(node("p","help","Code-locked world"));
+    }
     if(!category.items.length)body.append(node("p","empty-group","No levels"));
     for(const entry of category.items){
       const b=button("",()=>openLevel(entry.path),"level-row"+(entry.path===state.path?" active":""));
       b.disabled=state.busy||!!entry.missing;
       b.title=entry.path;b.setAttribute("aria-current",entry.path===state.path?"true":"false");
       b.append(node("span","level-title",entry.name||entry.id),node("small","level-subtitle",entry.id+(entry.missing?" · Missing / ID mismatch":entry.enabled===false?" · Disabled":"")));
-      body.append(b);
+      const row=node("div","level-management-row");row.append(b);
+      if(!category.unregistered){
+        const original=state.boot.registry.data.categories.find(c=>c.id===category.id);
+        const registered=original.levels.find(l=>l.path===entry.path);
+        if(registered){
+          const toggle=button(registered.enabled===false?"Enable":"Disable",()=>setLevelEnabled(original.id,registered),"level-enable");
+          toggle.disabled=state.busy||state.mode!=="edit"||!!entry.missing||(entry.path===state.path&&dirty());
+          row.append(toggle);
+        }
+      }
+      body.append(row);
     }
   }
   const bin=state.boot.bin||[], binBody=group(root,"level:bin","Bin (editor only)",false,bin.length);
@@ -740,7 +764,8 @@ function refreshButtons(){
   $("previewMode").disabled=!has||b;$("editMode").disabled=!has||b;
   $("previewMode").classList.toggle("active",preview);$("editMode").classList.toggle("active",!preview);
   $("resetPreview").hidden=!preview;$("shufflePreview").hidden=!preview||!state.data?.randomization?.enabled;$("shufflePreview").disabled=b;$("hitboxesLabel").hidden=preview;
-  $("decorationsLabel").hidden=preview;
+  $("decorationsLabel").hidden=preview||$("layerView").value!=="scene";
+  $("layerViewLabel").hidden=preview; $("layerView").disabled=b||!has;
   const rotate=selectedItem();$("rotationTools").hidden=!rotate||preview;
   for(const id of ["rotateLeft","rotateRight","rotationAngle","resetRotation"])$(id).disabled=b||preview||!rotate||lockedDecorations.has(rotate.id);
   $("rotationAngle").value=rotate?.rotation_degrees??0;refreshRandomTools();
@@ -793,10 +818,10 @@ function draw(){
     ctx.translate(view.x,view.y);ctx.scale(view.scale,view.scale);
     ctx.fillStyle="#f5f2e7";ctx.fillRect(0,0,s.width,s.height);
     ctx.save();ctx.beginPath();ctx.rect(0,0,s.width,s.height);ctx.clip();
-    const bg=image(data.background);if(ready(bg))ctx.drawImage(bg,0,0,s.width,s.height);
+    const bg=image(data.background);if(ready(bg)&&EditorModel.layerVisibility($("layerView").value,preview,$("showDecorations").checked).background)ctx.drawImage(bg,0,0,s.width,s.height);
     drawDecorations(data,"background",preview);
     for(const t of data.targets){
-      if(preview&&state.found.has(t.id))continue;
+      if(!targetsVisible()||(preview&&state.found.has(t.id)))continue;
       const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
       ctx.rotate((preview?(t._placement_rotation??t.rotation_degrees??0):(t.rotation_degrees??0))*Math.PI/180);
       if(preview)ctx.scale(t._placement_scale||1,t._placement_scale||1);
@@ -810,7 +835,7 @@ function draw(){
       ctx.restore();
     }
     drawDecorations(data,"foreground",preview);
-    if(!preview&&$("showOverlap").checked){
+    if(!preview&&targetsVisible()&&$("showOverlap").checked){
       const spots=Quality.entries(data,state.qualityAlternates,spriteSize), conflicts=Quality.conflicts(spots);
       const baseFlag=conflicts.baseFlagged;
       for(const entry of spots){
@@ -826,7 +851,7 @@ function draw(){
     if(!preview)globalThis.GeneratorUI?.paint(ctx,s,view.scale);
     ctx.restore();
     const t=selected();
-    if(!preview&&t){
+    if(!preview&&t&&targetsVisible()){
       (t.placements||[]).forEach((p,i)=>{
         const x=p.position.x*s.width,y=p.position.y*s.height;
         ctx.save();ctx.translate(x,y);ctx.rotate((p.rotation_degrees||0)*Math.PI/180);ctx.scale(p.scale||1,p.scale||1);
@@ -846,7 +871,7 @@ function draw(){
       ctx.restore();
     }
     const dec=selectedDecoration();
-    if(!preview&&dec&&$("showDecorations").checked){
+    if(!preview&&dec&&decorationsVisible()){
       const c=G.center(dec,s),d=spriteSize(dec);ctx.save();ctx.translate(c.x,c.y);ctx.rotate((dec.rotation_degrees??0)*Math.PI/180);
       ctx.strokeStyle="#ac6e2d";ctx.lineWidth=1.8/view.scale;ctx.setLineDash([5/view.scale,3/view.scale]);ctx.strokeRect(-d.width/2,-d.height/2,d.width,d.height);ctx.setLineDash([]);
       if(!lockedDecorations.has(dec.id)){const r=5/view.scale;ctx.fillStyle="#fff";ctx.fillRect(d.width/2-r,d.height/2-r,r*2,r*2);ctx.strokeRect(d.width/2-r,d.height/2-r,r*2,r*2);}
@@ -861,7 +886,7 @@ function local(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-
 function withinViewport(screen){const {w,h}=viewportSize();return EditorModel.insideFrame(screen,EditorModel.viewportFrame(w,h,state.orientation));}
 function inside(p){const s=state.data.scene_size;return p.x>=0&&p.y>=0&&p.x<=s.width&&p.y<=s.height;}
 function decorationAt(p,layer){
-  if(!$("showDecorations").checked)return null;
+  if(!decorationsVisible())return null;
   for(const d of DecorationModel.ordered(state.data,layer).reverse()){
     if(lockedDecorations.has(d.id))continue;
     const mask=decorationMask(d);
@@ -872,7 +897,7 @@ function decorationAt(p,layer){
 function visualHit(p){
   const foreground=decorationAt(p,"foreground");if(foreground)return foreground;
   const s=state.data.scene_size;
-  for(const t of state.data.targets.slice().reverse()){
+  for(const t of (targetsVisible()?state.data.targets:[]).slice().reverse()){
     const c=G.center(t,s),r=EditorFeatures.localPoint(p,c,t.rotation_degrees),d=spriteSize(t);
     if((d&&Math.abs(r.x)<=d.width/2&&Math.abs(r.y)<=d.height/2)||G.contains(t.hitbox,r))return t;
   }
@@ -893,17 +918,17 @@ canvas.addEventListener("pointerdown",e=>{
     else status("Preview: no exact hit.");
     return;
   }
-  if(t&&state.duplicating===t.id){if(inside(p))duplicateHere(t,p);return;}
-  if(t&&state.placing===t.id){if(inside(p))modify(()=>{(t.placements??=[]).push({position:{x:p.x/state.data.scene_size.width,y:p.y/state.data.scene_size.height},scale:1,rotation_degrees:t.rotation_degrees??0});state.placing=null;});return;}
-  if(t&&state.polygon){if(inside(p)){const c=G.center(t,state.data.scene_size);const r=EditorFeatures.localPoint(p,c,t.rotation_degrees);state.polygon.push({x:G.round(r.x),y:G.round(r.y)});draw();}return;}
-  if(t){
+  if(targetsVisible()&&t&&state.duplicating===t.id){if(inside(p))duplicateHere(t,p);return;}
+  if(targetsVisible()&&t&&state.placing===t.id){if(inside(p))modify(()=>{(t.placements??=[]).push({position:{x:p.x/state.data.scene_size.width,y:p.y/state.data.scene_size.height},scale:1,rotation_degrees:t.rotation_degrees??0});state.placing=null;});return;}
+  if(targetsVisible()&&t&&state.polygon){if(inside(p)){const c=G.center(t,state.data.scene_size);const r=EditorFeatures.localPoint(p,c,t.rotation_degrees);state.polygon.push({x:G.round(r.x),y:G.round(r.y)});draw();}return;}
+  if(t&&targetsVisible()){
     const c=G.center(t,state.data.scene_size);
     const r=EditorFeatures.localPoint(p,c,t.rotation_degrees);
     const handle=handles(t).find(h=>Math.hypot(r.x-h.x,r.y-h.y)*view.scale<=12);
     if(handle){canvas.setPointerCapture(e.pointerId);drag={type:state.hitEdit?"shape":"resize",before:snapshot(state.hitEdit?"Adjust hitbox":"Resize target"),t,c,handle,original:G.clone(t),start:p};state.point=handle.index??-1;return;}
   }
   const dec=selectedDecoration();
-  if(dec&&!lockedDecorations.has(dec.id)&&$("showDecorations").checked){
+  if(dec&&!lockedDecorations.has(dec.id)&&decorationsVisible()){
     const c=G.center(dec,state.data.scene_size),r=EditorFeatures.localPoint(p,c,dec.rotation_degrees),d=spriteSize(dec);
     if(Math.hypot(r.x-d.width/2,r.y-d.height/2)*view.scale<=12){canvas.setPointerCapture(e.pointerId);drag={type:"resize",before:snapshot("Resize decoration"),t:dec,c,original:G.clone(dec),start:p};return;}
   }
@@ -1140,25 +1165,57 @@ $("savePanelPreferences").onclick=()=>{
   try{localStorage.setItem(PREF_KEY,JSON.stringify(next));}catch(e){$("settingsStatus").textContent="Browser storage unavailable. Settings were not saved.";return;}
   prefs=next;resetOpenStates();viewTab(false);renderAll();status("Editor settings applied.","good");
 };
-$("newCategory").onclick=()=>{
-  if(!state.boot||state.busy)return;
-  $("categoryName").value="";$("categoryId").value="";$("categoryDescription").value="";$("categoryEnabled").checked=true;$("categoryStatus").textContent="";
-  $("categoryId").dataset.edited="";$("categoryDialog").showModal();$("categoryName").focus();
-};
-$("categoryName").oninput=()=>{if(!$("categoryId").dataset.edited)$("categoryId").value=$("categoryName").value.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,100);};
+let categoryContext=null;
+function openCategory(category=null){
+  if(!state.boot||state.busy||state.mode!=="edit")return;
+  categoryContext=category;
+  $("categoryDialogTitle").textContent=category?"Edit world":"Create category";
+  $("confirmCategory").textContent=category?"Save world":"Create category";
+  $("categoryName").value=category?.name||"";$("categoryId").value=category?.id||"";
+  $("categoryId").disabled=!!category;
+  $("categoryDescription").value=category?.description||"";$("categoryEnabled").checked=category?.enabled!==false;
+  $("categoryCode").value="";$("categoryCode").placeholder=category?.unlock_code_hash?"Leave blank to keep existing code":"Blank = public world";
+  $("removeCategoryCode").checked=false;$("removeCategoryCodeRow").hidden=!category?.unlock_code_hash;
+  $("categoryStatus").textContent="";$("categoryHelp").textContent=category?"Levels and IDs are preserved. Replacing a code requires players to redeem the new code.":"Optional codes hide the world until redeemed. Use 4–64 letters, numbers, hyphens or underscores.";
+  $("categoryId").dataset.edited=category?"yes":"";$("categoryDialog").showModal();$("categoryName").focus();
+}
+$("newCategory").onclick=()=>openCategory();
+$("categoryName").oninput=()=>{if(!categoryContext&&!$("categoryId").dataset.edited)$("categoryId").value=$("categoryName").value.toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"_").replace(/^_+|_+$/g,"").slice(0,100);};
 $("categoryId").oninput=()=>{$("categoryId").dataset.edited="yes";};
 $("categoryDialog").addEventListener("cancel",e=>{if(state.busy)e.preventDefault();});
+$("categoryDialog").addEventListener("close",()=>{$("categoryCode").value="";categoryContext=null;});
 $("confirmCategory").onclick=()=>busy(async()=>{
   $("confirmCategory").disabled=$("cancelCategory").disabled=true;
   try{
-    const result=await api("/api/create-category",{id:$("categoryId").value.trim(),name:$("categoryName").value.trim(),description:$("categoryDescription").value,enabled:$("categoryEnabled").checked,registry_version:state.boot.registry.version});
+    const id=$("categoryId").value.trim();
+    const result=await api(categoryContext?"/api/update-category":"/api/create-category",{id,name:$("categoryName").value.trim(),description:$("categoryDescription").value.trim(),enabled:$("categoryEnabled").checked,unlock_code:$("categoryCode").value,clear_unlock_code:$("removeCategoryCode").checked,registry_version:state.boot.registry.version});
     state.boot.registry={data:result.data,version:result.version};
-    const category=result.data.categories.at(-1);
-    if(!registeredCategory())state.category=category.id;
+    if(!registeredCategory())state.category=id;
     $("categoryDialog").close();status(result.message,"good");
   }catch(e){$("categoryStatus").textContent=e.message;throw e;}
   finally{$("confirmCategory").disabled=$("cancelCategory").disabled=false;}
 });
+async function setLevelEnabled(category,entry){
+  if(state.busy||state.mode!=="edit"||(entry.path===state.path&&dirty()))return;
+  const enabled=entry.enabled===false;
+  if(!enabled&&!confirm("Disable this level in the game? Existing progress and the level file are preserved."))return;
+  await busy(async()=>{
+    const result=await api("/api/set-level-enabled",{category,id:entry.id,path:entry.path,enabled,registry_version:state.boot.registry.version});
+    state.boot.registry={data:result.data,version:result.version};status(result.message,"good");
+  });
+}
+async function deleteCategory(category){
+  if(state.busy||state.mode!=="edit"||!category)return;
+  if(!confirm("Delete category '"+category.name+"'? Its "+category.levels.length+" level registration(s) will be removed; existing level files will remain under Unregistered. No artwork or level files will be deleted."))return;
+  await busy(async()=>{
+    const result=await api("/api/delete-category",{id:category.id,confirm_id:category.id,registry_version:state.boot.registry.version});
+    state.boot.registry={data:result.data,version:result.version};syncCategory();status(result.message,"good");
+  });
+}
+$("layerView").onchange=()=>{
+  selectTarget(null);
+  status($("layerView").selectedOptions[0].textContent+" — display only, level unchanged.");
+};
 // Sidebar layout preferences are separate from gameplay and disclosure settings.
 const SIDEBAR_KEY="curious-eyes.editor.sidebars.v1";
 let sidebarPrefs=DecorationModel.sidebars();

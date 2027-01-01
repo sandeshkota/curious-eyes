@@ -94,3 +94,19 @@ test("relocation preserves legacy implicit sprite dimensions and does not enable
   assert.deepEqual(next.targets.slice(1),data.targets.slice(1));
   assert.equal(next.randomization.enabled,false);
 });
+
+test("blank seeds always create fresh layouts; explicit seeds remain reproducible",()=>{
+  const opts={...settings,targetCount:5,decorationCount:0,concealCount:0,alternatives:0,seed:""};
+  const a=M.generate(level,objects,[],[],opts),b=M.generate(level,objects,[],[],opts);
+  assert.notEqual(a.seed,b.seed);
+  assert.notDeepEqual(a.data.targets.map(t=>[t.sprite.path,t.position]),b.data.targets.map(t=>[t.sprite.path,t.position]));
+  assert.deepEqual(M.generate(level,objects,[],[],{...opts,seed:a.seed}),a);
+});
+test("target images from overlapping pools are excluded from every generated decoration",()=>{
+  const selected=objects.slice(0,5),pool=[...selected,...props];
+  const opts={...settings,targetCount:5,decorationCount:5,concealCount:2,alternatives:0};
+  const result=M.generate(level,selected,pool,[],opts);
+  const paths=new Set(result.data.targets.map(t=>t.sprite.path));
+  assert(result.data.decorations.every(d=>!paths.has(d.sprite.path)));
+  assert.throws(()=>M.generate(level,selected,selected,[],{...opts,concealCount:0}),/all decoration images were used as targets/i);
+});

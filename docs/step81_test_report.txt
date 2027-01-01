@@ -1,0 +1,168 @@
+Curious Eyes — Step 81 test report
+Godot 4.8, isolated regression fixture.
+
+==============================================================================
+CURIOUS EYES - AUTOMATED TEST SUITE
+==============================================================================
+
+Test scripts discovered: 34
+
+Preparing isolated project with fixed regression content...
+Fixture ready. Live content and player data are not used.
+
+[1/34] Running test_accessibility_comfort... PASS (67/67)
+[2/34] Running test_audio_system... PASS (50/50)
+[3/34] Running test_category_completion... PASS (32/32)
+[4/34] Running test_category_selection... PASS (38/38)
+[5/34] Running test_difficulty_sessions... PASS (73/73)
+[6/34] Running test_editor_rotation... PASS (18/18)
+[7/34] Running test_gameplay_async... PASS (36/36)
+[8/34] Running test_gameplay_back... PASS (36/36)
+[9/34] Running test_gameplay_lifecycle... PASS (42/42)
+[10/34] Running test_gameplay_memory... PASS (12/12)
+[11/34] Running test_gameplay_modes... PASS (53/53)
+[12/34] Running test_gameplay_progression... PASS (48/48)
+[13/34] Running test_gameplay_zoom... PASS (36/36)
+[14/34] Running test_hint_system... PASS (87/87)
+[15/34] Running test_home_screen... PASS (48/48)
+[16/34] Running test_level_loader... PASS (17/17)
+[17/34] Running test_level_selection... PASS (38/38)
+[18/34] Running test_level_validator... PASS (19/19)
+[19/34] Running test_mobile_presentation... PASS (42/42)
+[20/34] Running test_multi_level... PASS (68/68)
+[21/34] Running test_navigation_manager... PASS (56/56)
+[22/34] Running test_onboarding_about... PASS (65/65)
+[23/34] Running test_performance... PASS (35/35)
+[24/34] Running test_persistent_progress... PASS (16/16)
+[25/34] Running test_player_settings... PASS (20/20)
+[26/34] Running test_registry_validator... PASS (14/14)
+[27/34] Running test_replay_layout... PASS (43/43)
+[28/34] Running test_reset_saved_progress... PASS (34/34)
+[29/34] Running test_rewards... PASS (116/116)
+[30/34] Running test_scene_decorations... PASS (34/34)
+[31/34] Running test_tap_feedback... PASS (55/55)
+[32/34] Running test_target_validator... PASS (26/26)
+[33/34] Running test_ui_refinement... PASS (59/59)
+[34/34] Running test_world_access_back... PASS (43/43)
+
+==============================================================================
+CONSOLIDATED TEST REPORT
+==============================================================================
+
+Test Suite                      Passed  Failed   Total      Time    Status
+--------------------------------------------------------------------------
+accessibility_comfort               67       0      67     3.83s      PASS
+audio_system                        50       0      50     2.89s      PASS
+category_completion                 32       0      32    10.58s      PASS
+category_selection                  38       0      38     1.56s      PASS
+difficulty_sessions                 73       0      73     4.17s      PASS
+editor_rotation                     18       0      18     1.16s      PASS
+gameplay_async                      36       0      36     3.70s      PASS
+gameplay_back                       36       0      36     2.45s      PASS
+gameplay_lifecycle                  42       0      42     4.03s      PASS
+gameplay_memory                     12       0      12    13.79s      PASS
+gameplay_modes                      53       0      53     3.10s      PASS
+gameplay_progression                48       0      48    13.82s      PASS
+gameplay_zoom                       36       0      36     0.95s      PASS
+hint_system                         87       0      87     2.72s      PASS
+home_screen                         48       0      48     3.18s      PASS
+level_loader                        17       0      17     0.79s      PASS
+level_selection                     38       0      38     2.27s      PASS
+level_validator                     19       0      19     0.67s      PASS
+mobile_presentation                 42       0      42     4.72s      PASS
+multi_level                         68       0      68     9.47s      PASS
+navigation_manager                  56       0      56     3.19s      PASS
+onboarding_about                    65       0      65     6.58s      PASS
+performance                         35       0      35     1.76s      PASS
+persistent_progress                 16       0      16     0.46s      PASS
+player_settings                     20       0      20     1.47s      PASS
+registry_validator                  14       0      14     0.83s      PASS
+replay_layout                       43       0      43     2.41s      PASS
+reset_saved_progress                34       0      34     1.01s      PASS
+rewards                            116       0     116     4.45s      PASS
+scene_decorations                   34       0      34     0.86s      PASS
+tap_feedback                        55       0      55     2.32s      PASS
+target_validator                    26       0      26     1.44s      PASS
+ui_refinement                       59       0      59     5.00s      PASS
+world_access_back                   43       0      43     2.89s      PASS
+--------------------------------------------------------------------------
+TOTAL                             1476       0    1476
+
+Test suites passed : 34/34
+Test suites failed : 0
+Assertions passed  : 1476
+Assertions failed  : 0
+Assertions reported: 1476
+Script errors      : 0
+Execution time     : 139.53 seconds
+Assertion pass rate: 100.00%
+
+OVERALL RESULT: PASS
+==============================================================================
+
+Detailed logs: /workspace/scratch/68172fde8a7e/project/build/test_logs
+
+Editor JavaScript:
+✔ foreground order, ties preserve author order; no background blocking (3.034392ms)
+✔ opaque and transparent pixels, rotated transforms, stacked opacity (0.77761ms)
+✔ visibility only samples hitbox, accounts for alternate placement and full coverage (16.486251ms)
+✔ sidebar sizes normalized independently, collapse flags strict (0.74904ms)
+✔ decoration groups are collapsed by default and settings support preference changes (1.371471ms)
+✔ all default sections are collapsed (5.01351ms)
+✔ saved panel ordering is sanitized, new sections appended (43.181347ms)
+✔ original angle rotates hitbox, quality bounds and preview; explicit alternate angle wins (4.994975ms)
+✔ random batch stays inside scene and avoids existing and new objects, preserves input (18.600885ms)
+✔ no room returns null without partial changes; implicit dimensions accounted for (33.206212ms)
+✔ category browser preserves registry order, disabled and empty groups, unregistered (2.593292ms)
+✔ registered file with mismatched ID is flagged (0.221773ms)
+✔ asset tree groups root files and nested folders (15.409201ms)
+✔ multiple or overlapping configured asset directories remain distinct (0.345192ms)
+✔ duplicate paths and search-filtered folders (0.269296ms)
+✔ portrait and landscape use proportional frames centered in editor (0.458474ms)
+✔ fit preserves native scene coordinates, visible scene and pointer transform (0.484786ms)
+✔ randomized preview uses inverse scale and rotation, skips found objects (0.528974ms)
+✔ skeleton layer modes hide only the intended visual layers; preview ignores editor view (0.862566ms)
+✔ normalized coordinates and camera inverse (10.880177ms)
+✔ sprite fits proportionally (0.218668ms)
+✔ shape edges and misses (8.2772ms)
+✔ concave polygon (0.313083ms)
+✔ nearest exact target, already-found target excluded (0.312908ms)
+✔ scale hitbox without mutating original (0.840478ms)
+✔ alpha fit ignores transparent border and retains visible pixels (4.272441ms)
+✔ defaults and settings reject inconsistent values (2.393263ms)
+✔ fixed seed gives the same scene and source data stays unchanged (337.536635ms)
+✔ 20 different targets, 10 decorations, four fair concealments and three distinct alternate spots each (46.781591ms)
+✔ typed filtered zones keep full rotated object bounds in permitted regions (6.927992ms)
+✔ disable zones uses entire background and zero alternatives disables replay randomization (0.650637ms)
+✔ impossible generation fails atomically with useful error (560.050944ms)
+✔ relocate keeps every other object and decoration unchanged (12.991773ms)
+✔ relocation preserves legacy implicit sprite dimensions and does not enable replay (3.284946ms)
+✔ blank seeds always create fresh layouts; explicit seeds remain reproducible (9.348012ms)
+✔ target images from overlapping pools are excluded from every generated decoration (14.460749ms)
+✔ duplicate keeps sprite and hitbox, new unique id and location, resets source-specific alternatives (4.900514ms)
+✔ conservative bounds honor declared sprite, transformed slots and angle (1.068405ms)
+✔ touching rectangles are not overlaps, bounds extending outside are flagged (0.417786ms)
+✔ alternative slots of same target never count as collisions; other targets do (2.746783ms)
+✔ size heuristic uses both displayed sprite and hitbox, with configurable viewport (0.480245ms)
+✔ config limits invalid values and bounds trial counts (0.265352ms)
+✔ solid rectangle suggested hitbox covers visible pixel corners (4.020117ms)
+✔ circular silhouette selects a tight circle or ellipse (19.457956ms)
+✔ transparent sprite is not assigned a fabricated hitbox (2.247755ms)
+✔ enabled replay spots are rated at their own scale (1.240032ms)
+ℹ tests 46
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1923.466476
+
+Editor Python:
+.......................................
+----------------------------------------------------------------------
+Ran 47 tests in 10.367s
+
+OK
+
+Browser UI: not verified; local browser executable absent. Physical Android verification pending.

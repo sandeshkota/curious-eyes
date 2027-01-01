@@ -1,6 +1,7 @@
 
 class_name LevelValidator
 extends RefCounted
+const WORLD_CODES = preload("res://scripts/core/world_codes.gd")
 const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
@@ -35,6 +36,7 @@ static func validate_registry(
 		return errors
 
 	var category_ids: Dictionary = {}
+	var code_hashes: Dictionary = {}
 	var level_ids: Dictionary = {}
 
 	for i in range(categories.size()):
@@ -45,6 +47,15 @@ static func validate_registry(
 		if not category is Dictionary:
 			errors.append(context + ": Must be a dictionary")
 			continue
+
+		if category.has("unlock_code_hash"):
+			var digest: Variant = category["unlock_code_hash"]
+			if not WORLD_CODES.valid_digest(digest):
+				errors.append(context + ": Invalid unlock code hash")
+			elif code_hashes.has(digest):
+				errors.append(context + ": Duplicate world unlock code")
+			else:
+				code_hashes[digest] = true
 
 		_validate_category(
 			category,

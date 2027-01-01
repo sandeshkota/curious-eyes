@@ -73,6 +73,8 @@ var _navigation_started: int = -1
 var _pending_mode: NavigationMode = NavigationMode.FORWARD
 
 func _ready() -> void:
+	# Android system Back must never bypass our gameplay/exit confirmation.
+	get_tree().quit_on_go_back = false
 
 	get_tree().scene_changed.connect(
 		_on_scene_changed
@@ -142,7 +144,7 @@ func get_level_category_id() -> String:
 
 
 func navigate_to_levels(category_id: String) -> bool:
-	if _is_navigating or category_id.strip_edges().is_empty():
+	if _is_navigating or category_id.strip_edges().is_empty() or not LevelManager.is_category_available(LevelManager.get_category(category_id)):
 		return false
 
 	# Do not silently replace context if the same screen is already open.
@@ -550,3 +552,42 @@ func _clear_navigation_error() -> void:
 	_last_error_message = ""
 
 	_last_failed_screen_id = ""
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree():
+		handle_back_request()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not event.is_echo():
+		if handle_back_request():
+			get_viewport().set_input_as_handled()
+
+func handle_back_request() -> bool:
+	if _is_navigating:
+		return true
+	var screen := get_tree().current_scene
+	if screen == null:
+		return true
+	if _dismiss_open_dropdown(screen):
+		return true
+	# Each modal-aware screen owns its own Back behaviour.
+	if screen.has_method("handle_system_back"):
+		screen.call("handle_system_back")
+		return true
+	match _current_screen_id:
+		SCREEN_CATEGORIES, SCREEN_LEVELS, SCREEN_REWARDS:
+			screen.call("_on_back_pressed")
+			return true
+		SCREEN_ABOUT:
+			screen.call("_go_back")
+			return true
+	return false
+
+func _dismiss_open_dropdown(node: Node) -> bool:
+	if node is OptionButton and node.get_popup().visible:
+		node.get_popup().hide()
+		return true
+	for child in node.get_children():
+		if _dismiss_open_dropdown(child):
+			return true
+	return false

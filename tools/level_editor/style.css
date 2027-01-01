@@ -151,3 +151,11 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .seed-row{display:flex;align-items:center;gap:4px}
 .seed-row input{min-width:0;flex:1}
 @media(max-width:650px){.generator-pools{grid-template-columns:1fr}}
+
+/* Step 81: compact registry management and editor-only layer view. */
+.category-actions{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.category-actions button{flex:1;min-width:95px;font-size:.8rem;padding:7px 5px}
+.level-management-row{display:flex;align-items:center;gap:5px}
+.level-management-row .level-row{flex:1;min-width:0}
+.level-enable{flex:none;padding:5px 8px;font-size:.75rem}
+#layerView{max-width:210px}

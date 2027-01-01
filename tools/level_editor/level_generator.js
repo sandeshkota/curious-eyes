@@ -18,6 +18,10 @@
     c.seed=String(c.seed??"").trim().slice(0,100);c.useZones=c.useZones!==false;
     return c;
   }
+  let seedSequence=0;
+  function freshSeed(){
+    return globalThis.crypto?.randomUUID?.() || Date.now()+"-"+(++seedSequence)+"-"+Math.random().toString(36).slice(2);
+  }
   function rng(seed){
     let h=2166136261;
     for(const c of String(seed)){h^=c.charCodeAt(0);h=Math.imul(h,16777619);}
@@ -142,11 +146,11 @@
   function generate(level,objects,props,zones,raw,quality={}){
     const c=settings(raw),s=level.scene_size;
     if(!level.background||!s||!(s.width>0&&s.height>0))throw Error("Choose a background before generating.");
-    const obj=[...validateAssets(objects).values()],dec=[...validateAssets(props).values()],assets=validateAssets([...objects,...props]);
+    const obj=[...validateAssets(objects).values()],decPool=[...validateAssets(props).values()],assets=validateAssets([...objects,...props]);
     if(obj.length<c.targetCount)throw Error("Select at least "+c.targetCount+" distinct object images (currently "+obj.length+").");
-    if(c.decorationCount&&!dec.length)throw Error("Select at least one decoration image.");
-    if(c.concealCount&&dec.some(a=>!a.mask))throw Error("Decoration alpha masks are required for partial concealment.");
-    const seed=c.seed||String(Date.now()),r=rng(seed),q=Q.config(quality);
+    if(c.decorationCount&&!decPool.length)throw Error("Select at least one decoration image.");
+    if(c.concealCount&&decPool.some(a=>!a.mask))throw Error("Decoration alpha masks are required for partial concealment.");
+    const seed=c.seed||freshSeed(),r=rng(seed),q=Q.config(quality);
     let last;
     for(let attempt=0;attempt<4;attempt++){
       try{
@@ -165,6 +169,11 @@
           t.position=found.slot.position;targets.push(t);occupied.push({id:t.id,box:found.box});
         }
         if(targets.length!==c.targetCount)throw Error("Only "+targets.length+" of "+c.targetCount+" targets fit. Try a larger pool/zones, smaller sprites or spacing, or a lower mobile minimum.");
+        // A selected target image must never also appear as a non-selectable
+        // prop in the same generated scene, even if it was in both pools.
+        const targetPaths=new Set(targets.map(t=>t.sprite.path));
+        const dec=decPool.filter(a=>!targetPaths.has(a.path));
+        if(c.decorationCount&&!dec.length)throw Error("All decoration images were used as targets. Choose additional decoration-only images or reduce target count.");
         let concealed=0;
         // Keep every target except the one being partially concealed clear of the prop.
         for(const t of shuffle(targets,r)){
@@ -218,7 +227,7 @@
     };
     const occupied=result.targets.filter(x=>x.id!==id).flatMap(x=>allSlots(x,enabled).map((p,index)=>({id:x.id,box:boxFor(resolved(x),s,p),alternative:index>0})));
     const plan=resolved(t);
-    const r=rng(c.seed||String(Date.now())),old=G.center(t,s),altCount=t.placements?.length||0;
+    const r=rng(c.seed||freshSeed()),old=G.center(t,s),altCount=t.placements?.length||0;
     // Preserve the exact sprite, size, identity, name, original rotation and number of slots.
     const spot=findSpot(plan,s,zones,c,"target",occupied,r,p=>fair(plan,p,s,rows,assets,c,quality),null,[old]);
     if(!spot)throw Error("No safe new position for "+t.name+". Try reducing spacing or visibility/mobile constraints.");
@@ -228,6 +237,6 @@
     if(plan.placements?.length)t.placements=plan.placements;else delete t.placements;
     return result;
   }
-  const api={defaults,limits,settings,rng,matches,areas,generate,regenerate,fraction,mobileSize,mask,foreground,allSlots};
+  const api={defaults,limits,settings,freshSeed,rng,matches,areas,generate,regenerate,fraction,mobileSize,mask,foreground,allSlots};
   if(typeof module!=="undefined")module.exports=api;else root.LevelGenerator=api;
 })(globalThis);

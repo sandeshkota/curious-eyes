@@ -83,7 +83,7 @@ func _run() -> void:
 		var expected_count: String = "1 level" if count == 1 else "%d levels" % count
 		ids_ok = ids_ok and card.category_id == id and bool(data.get("enabled", true))
 		labels_ok = labels_ok and card.category_name.text == str(data.get("name", "Category Name"))
-		counts_ok = counts_ok and card.level_count_label.text == expected_count
+		counts_ok = counts_ok and card.progress_bar.max_value == maxi(1, count) and not card.level_count_label.is_visible_in_tree()
 		buttons_ok = buttons_ok and not card.explore_button.visible and card.level_tiles.get_child_count() == count
 		if unique_ids.has(card.category_id):
 			ids_ok = false

@@ -10,8 +10,8 @@
     try{return M.settings({...M.defaults,...(raw&&typeof raw==="object"?raw:{}),...cached});}
     catch{return M.settings();}
   }
-  function persist(c){try{localStorage.setItem(KEY,JSON.stringify(c));}catch{}}
-  const newSeed=()=>globalThis.crypto?.randomUUID?.()||String(Date.now())+"-"+Math.random().toString(36).slice(2,9);
+  function persist(c){try{localStorage.setItem(KEY,JSON.stringify({...c,seed:""}));}catch{}}
+  const newSeed=M.freshSeed;
   const bg=()=>state.data?.background||null;
   function refresh(){
     if(bg()!==background){
@@ -170,7 +170,7 @@
     for(const [key,label] of Object.entries(descriptions)){
       const l=node("label","",label),input=node("input");input.type="number";input.min=M.limits[key][0];input.max=M.limits[key][1];input.step=1;input.value=c[key];form[key]=input;l.append(input);grid.append(l);
     }
-    const seed=node("label","","Seed (repeatable layout)");const seedRow=node("div","seed-row"),input=node("input");input.type="text";input.maxLength=100;input.value=c.seed;input.placeholder="Blank generates a new seed";form.seed=input;seedRow.append(input,button("New seed",()=>input.value=newSeed()));seed.append(seedRow);grid.append(seed);
+    const seed=node("label","","Seed (repeatable layout)");const seedRow=node("div","seed-row"),input=node("input");input.type="text";input.maxLength=100;input.value="";input.placeholder="Blank = fresh random layout";form.seed=input;seedRow.append(input,button("New seed",()=>input.value=newSeed()));seed.append(seedRow);grid.append(seed);
     const zone=node("label","check"),check=node("input");check.type="checkbox";check.checked=c.useZones;form.useZones=check;zone.append(check,document.createTextNode("Use saved placement zones"));grid.append(zone);
     root.append(grid,node("p","help","Sizes are longest sprite edges in scene pixels. The phone-size check is a geometric estimate; increase sizes for narrow artwork."));
     select.onchange=()=>{
@@ -202,7 +202,7 @@
       }
       search.oninput=()=>{filters[kind]=search.value;showRows();};
       buttons.append(button("Select matching",()=>{matches().forEach(p=>pool[kind].add(p));showRows();}),button("Clear",()=>{pool[kind].clear();showRows();}));
-      section.append(search,buttons,list);if(kind==="decoration")section.append(node("p","help","Decoration images can be reused. Target images are selected without replacement."));
+      section.append(search,buttons,list);if(kind==="decoration")section.append(node("p","help","Decoration images may repeat, but any image chosen as a target is excluded from decorations. Targets are distinct."));
       root.append(section);showRows();
     }
   }

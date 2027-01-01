@@ -70,7 +70,7 @@ func populate_levels() -> void:
 		category_id = str(categories[0].get("id", ""))
 
 	var category: Dictionary = LevelManager.get_category(category_id)
-	if category.is_empty() or not bool(category.get("enabled", true)):
+	if not LevelManager.is_category_available(category):
 		_show_status("This world is not available.")
 		return
 

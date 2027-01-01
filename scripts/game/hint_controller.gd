@@ -214,23 +214,46 @@ func _draw() -> void:
 	radius.x = maxf(radius.x, floor_radius)
 	radius.y = maxf(radius.y, floor_radius)
 	var center := bounds.get_center()
-	var points := PackedVector2Array()
-	for i in range(65):
-		var angle := TAU * float(i) / 64.0
-		points.append(center + Vector2(cos(angle), sin(angle)) * radius)
-	var color: Color = config.hint_color
-	color.a *= _current_alpha()
-	var width: float = maxf(config.hint_border_width, 1.0)
+	var alpha := _current_alpha()
+	var phase := 0.0 if reduced_motion else _elapsed * 1.05
+	var width: float = maxf(float(config.hint_border_width) * 2.8, 10.0)
 	if clearer_clues:
-		# Dark outer stroke and light inner stroke work over light and dark artwork.
-		var dark := Color("#40372C")
-		var light := Color("#FFF3CC")
-		dark.a *= _current_alpha()
-		light.a *= _current_alpha()
-		draw_polyline(points, dark, maxf(width + 6.0, 8.0), true)
-		draw_polyline(points, light, maxf(width, 3.0), true)
-	else:
-		draw_polyline(points, color, width, true)
+		width += 3.0
+	var points := PackedVector2Array()
+	# A soft, irregular band, not a thin circle. The dark edge provides
+	# contrast over pale or gold artwork; gold and cream remain distinct.
+	for i in range(97):
+		var angle := TAU * float(i) / 96.0
+		var wobble := 1.0 + 0.046 * sin(angle * 5.0 + phase) + 0.026 * cos(angle * 9.0 - phase)
+		points.append(center + Vector2(cos(angle), sin(angle)) * radius * wobble)
+	var dark := Color("#57401D")
+	dark.a = alpha * 0.94
+	var glow := Color("#E7AD38")
+	glow.a = alpha * 0.24
+	var gold: Color = Color("#F5C652").lerp(config.hint_color, 0.25)
+	gold.a = alpha
+	var light := Color("#FFF4C5")
+	light.a = alpha * 0.94
+	draw_polyline(points, glow, width + 22.0, true)
+	draw_polyline(points, dark, width + 7.0, true)
+	draw_polyline(points, gold, width, true)
+	draw_polyline(points, light, maxf(3.0, width * 0.37), true)
+	# Stable, unevenly spaced four-point stars. Slow drift and gentle
+	# brightness variation only; reduced motion is a completely still cue.
+	for i in range(9):
+		var angle := float(i) * TAU / 9.0 + sin(float(i) * 2.31) * 0.22
+		var offset := width + 8.0 + float(i % 3) * 8.0
+		var point := center + Vector2(cos(angle), sin(angle)) * (radius + Vector2.ONE * offset)
+		var size := 5.5 + float(i % 3) * 2.8
+		if not reduced_motion:
+			size *= 0.91 + 0.09 * sin(phase * 2.0 + float(i))
+		var outer := PackedVector2Array()
+		for k in range(8):
+			var a := float(k) * TAU / 8.0
+			var r := size if k % 2 == 0 else size * 0.30
+			outer.append(point + Vector2(cos(a), sin(a)) * r)
+		draw_circle(point, size * 0.82, Color(0.38, 0.25, 0.08, alpha * 0.43), true, -1.0, true)
+		draw_colored_polygon(outer, light)
 
 
 func hinted_ids() -> Array:

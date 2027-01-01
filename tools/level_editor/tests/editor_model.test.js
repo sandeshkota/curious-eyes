@@ -71,3 +71,11 @@ test("randomized preview uses inverse scale and rotation, skips found objects",(
   assert.equal(M.previewHit([target],size,{x:67,y:50},new Set(),G),null);
   assert.equal(M.previewHit([target],size,{x:50,y:67},new Set(["a"]),G),null);
 });
+
+test("skeleton layer modes hide only the intended visual layers; preview ignores editor view",()=>{
+  assert.deepEqual(M.layerVisibility("targets"),{background:false,targets:true,decorations:false});
+  assert.deepEqual(M.layerVisibility("decorations"),{background:false,targets:false,decorations:true});
+  assert.deepEqual(M.layerVisibility("skeleton"),{background:false,targets:true,decorations:true});
+  assert.deepEqual(M.layerVisibility("scene",false,false),{background:true,targets:true,decorations:false});
+  assert.deepEqual(M.layerVisibility("targets",true,false),{background:true,targets:true,decorations:true});
+});

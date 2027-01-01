@@ -6,6 +6,11 @@ signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
 var _launch_pending := false
 var preview_scheduler: Node
+var code_button: Button
+var code_popup: Control
+var code_entry: LineEdit
+var code_status: Label
+const MODAL_CARD = preload("res://scripts/ui/modal_card.gd")
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
@@ -23,6 +28,8 @@ func _ready() -> void:
 	mode_selector.mode_changed.connect(populate_categories)
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
+	_build_code_entry()
+	$MainMargin/MainLayout/TitleContainer/Subtitle.hide()
 	back_button.pressed.connect(_on_back_pressed)
 	preview_scheduler = SCHEDULER.new()
 	add_child(preview_scheduler)
@@ -81,7 +88,7 @@ func _on_category_selected(category_id: String) -> void:
 		return
 
 	var category: Dictionary = LevelManager.get_category(category_id)
-	if category.is_empty() or not bool(category.get("enabled", true)):
+	if not LevelManager.is_category_available(category):
 		return
 	if LevelManager.get_level_count(category_id, true) == 0:
 		return
@@ -137,3 +144,59 @@ func _on_level_selected(category_id: String, level_id: String) -> void:
 		_launch_pending = false
 		back_button.disabled = false
 		_show_status("We couldn't open this level. Please try again.")
+
+func _build_code_entry() -> void:
+	code_button = Button.new()
+	code_button.name = "EnterWorldCode"
+	code_button.text = "Enter world code"
+	code_button.custom_minimum_size.y = 92
+	code_button.add_theme_font_size_override("font_size", 32)
+	UI_STYLE.apply_secondary_button(code_button)
+	var layout := $MainMargin/MainLayout
+	layout.add_child(code_button)
+	layout.move_child(code_button, $MainMargin/MainLayout/CategoryScroll.get_index())
+	code_popup = MODAL_CARD.new()
+	add_child(code_popup)
+	code_popup.title_label.text = "Unlock a world"
+	code_popup.action_button.text = "Unlock"
+	code_entry = LineEdit.new()
+	code_entry.placeholder_text = "World code"
+	code_entry.max_length = 64
+	code_entry.custom_minimum_size.y = 100
+	code_entry.add_theme_font_size_override("font_size", 36)
+	code_popup.add_content(code_entry)
+	code_status = Label.new()
+	code_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	code_status.add_theme_font_size_override("font_size", 28)
+	code_status.add_theme_color_override("font_color", UI_STYLE.TEXT_SECONDARY)
+	code_popup.add_content(code_status)
+	code_button.pressed.connect(func():
+		if NavigationManager.is_navigating() or _launch_pending:
+			return
+		code_entry.clear()
+		code_status.text = ""
+		code_popup.show_card()
+		code_entry.grab_focus()
+	)
+	code_entry.text_submitted.connect(func(_text): _redeem_code())
+	code_popup.action_button.pressed.connect(_redeem_code)
+	code_popup.dismissed.connect(func(): code_button.grab_focus())
+
+func _redeem_code() -> void:
+	if not code_popup.visible:
+		return
+	var result := LevelManager.redeem_world_code(code_entry.text)
+	if result.get("ok", false):
+		code_entry.release_focus()
+		code_popup.dismiss()
+		populate_categories()
+		_show_status(str(result["message"]))
+	else:
+		code_status.text = str(result["message"])
+
+func handle_system_back() -> void:
+	if code_popup.visible:
+		code_entry.release_focus()
+		code_popup.dismiss()
+	else:
+		_on_back_pressed()

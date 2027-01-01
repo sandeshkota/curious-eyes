@@ -504,6 +504,80 @@ class Project:
         atomic_write(self.registry, raw)
         return {"ok": True, "data": data, "version": digest(raw), "message": message}
 
+    @staticmethod
+    def apply_world_code(data, category, request):
+        """Normalize ASCII codes identically to the runtime; no plaintext in registry."""
+        code = request.get("unlock_code", "")
+        clear = request.get("clear_unlock_code", False)
+        if not isinstance(code, str) or not isinstance(clear, bool):
+            raise Problem("Invalid world code fields.")
+        code = code.strip()
+        if clear and code:
+            raise Problem("Remove or replace the code, not both.")
+        if clear:
+            category.pop("unlock_code_hash", None)
+        if not code:
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", code):
+            raise Problem("World codes use 4–64 letters, numbers, hyphens or underscores.")
+        hashed = digest(code.upper().encode("ascii"))
+        if any(c is not category and c.get("unlock_code_hash") == hashed for c in data["categories"]):
+            raise Problem("This world code is already assigned to another category.", 409)
+        category["unlock_code_hash"] = hashed
+
+    def update_category(self, request):
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            category = next((c for c in data["categories"] if c["id"] == request.get("id")), None)
+            if category is None:
+                raise Problem("Category no longer exists.", 404)
+            name, description, enabled = request.get("name"), request.get("description", ""), request.get("enabled")
+            if not isinstance(name, str) or not name.strip() or len(name.strip()) > 100:
+                raise Problem("Enter a category name of 1–100 characters.")
+            if not isinstance(description, str) or len(description) > 1000 or not isinstance(enabled, bool):
+                raise Problem("Invalid category description or enabled flag.")
+            category.update(name=name.strip(), description=description.strip(), enabled=enabled)
+            self.apply_world_code(data, category, request)
+            return self.write_registry(snapshot, data, "Category updated.")
+
+    def delete_category(self, request):
+        """Remove only registry membership; leave all level JSON files intact."""
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            category = next((c for c in data["categories"] if c["id"] == request.get("id")), None)
+            if category is None:
+                raise Problem("Category no longer exists.", 404)
+            if request.get("confirm_id") != category["id"]:
+                raise Problem("Confirm the category ID before deleting it.")
+            count = len(category["levels"])
+            data["categories"].remove(category)
+            return self.write_registry(snapshot, data,
+                f'Category deleted. {count} level registration(s) removed; existing level files are now Unregistered.')
+
+    def set_level_enabled(self, request):
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            category = next((c for c in data["categories"] if c["id"] == request.get("category")), None)
+            if category is None:
+                raise Problem("Category no longer exists.", 404)
+            entry = next((e for e in category["levels"] if e["id"] == request.get("id") and e["path"] == request.get("path")), None)
+            if entry is None:
+                raise Problem("Level registration no longer matches. Refresh and retry.", 409)
+            enabled = request.get("enabled")
+            if not isinstance(enabled, bool):
+                raise Problem("Enabled must be boolean.")
+            level = None
+            if enabled:
+                level = self.read(entry["path"])
+                if level["data"].get("id") != entry["id"]:
+                    raise Problem("Level ID does not match the registry.", 409)
+                self.verify_level(level["data"])
+            entry["enabled"] = enabled
+            return self.write_registry(snapshot, data, "Level enabled." if enabled else "Level disabled.", level=level)
+
     def create_category(self, request):
         """Add an empty category without changing any authored level."""
         with self.lock:
@@ -522,6 +596,7 @@ class Project:
             if any(c["id"].lower() == category_id.lower() for c in data["categories"]):
                 raise Problem("Category ID already exists.", 409)
             category = {"id": category_id, "name": name.strip(), "description": description.strip(), "enabled": enabled, "levels": []}
+            self.apply_world_code(data, category, request)
             data["categories"].append(category)
             return self.write_registry(snapshot, data, "Category created: " + category["name"])
 
@@ -868,6 +943,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.register(body))
                 elif url.path == "/api/create-category":
                     self.respond(p.create_category(body))
+                elif url.path == "/api/update-category":
+                    self.respond(p.update_category(body))
+                elif url.path == "/api/delete-category":
+                    self.respond(p.delete_category(body))
+                elif url.path == "/api/set-level-enabled":
+                    self.respond(p.set_level_enabled(body))
                 elif url.path == "/api/move-level":
                     self.respond(p.move_level(body))
                 elif url.path == "/api/trash-level":

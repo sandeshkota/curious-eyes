@@ -612,3 +612,9 @@ func _refresh_performance_report() -> void:
 			lines.append("%s: last %.1f ms · avg %.1f ms" % [key.replace("_", " ").capitalize(), row.last_ms, row.total_ms / maxi(row.count, 1)])
 	lines.append("Snapshot only; memory and FPS vary by device. Nothing is uploaded or saved.")
 	performance_report.text = "\n".join(lines)
+
+func handle_system_back() -> void:
+	if reset_confirmation.visible:
+		_cancel_progress_reset()
+	else:
+		_go_back()

@@ -6,6 +6,8 @@ signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
 
 const LEVEL_TILE = preload("res://scripts/ui/level_tile.gd")
+var progress_bar: ProgressBar
+var progress_header: HBoxContainer
 var level_tiles: HBoxContainer
 var level_scroll: ScrollContainer
 var _inline := false
@@ -57,6 +59,7 @@ func _refresh_display() -> void:
 	if _inline:
 		$Content/ThumbnailContainer.hide()
 		explore_button.hide()
+		_configure_progress_header()
 	var category_enabled: bool = bool(_category_data.get("enabled", true))
 	var can_explore: bool = not category_id.is_empty() and category_enabled and level_count > 0
 	explore_button.disabled = not can_explore
@@ -134,3 +137,35 @@ func show_levels(entries: Array[Dictionary]) -> void:
 func _on_level_tile_pressed(tile: Button) -> void:
 	if not tile.disabled:
 		level_selected.emit(category_id, tile.level_id)
+
+func _configure_progress_header() -> void:
+	description_label.hide()
+	$Content/BottomRow.hide()
+	if not is_instance_valid(progress_bar):
+		progress_header = HBoxContainer.new()
+		progress_header.name = "WorldHeader"
+		progress_header.add_theme_constant_override("separation", 24)
+		$Content.add_child(progress_header)
+		$Content.move_child(progress_header, category_name.get_index())
+		category_name.reparent(progress_header)
+		category_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		category_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		progress_bar = ProgressBar.new()
+		progress_bar.name = "WorldProgress"
+		progress_bar.custom_minimum_size = Vector2(220, 32)
+		progress_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		progress_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		progress_bar.show_percentage = false
+		var track := StyleBoxFlat.new()
+		track.bg_color = Color("#DED6C6")
+		track.set_corner_radius_all(16)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color("#72965D")
+		fill.set_corner_radius_all(16)
+		progress_bar.add_theme_stylebox_override("background", track)
+		progress_bar.add_theme_stylebox_override("fill", fill)
+		progress_header.add_child(progress_bar)
+	progress_bar.max_value = maxi(1, level_count)
+	progress_bar.value = clampi(completed_count, 0, level_count)
+	progress_bar.tooltip_text = "%d of %d completed" % [completed_count, level_count]
+	progress_bar.accessibility_name = progress_bar.tooltip_text

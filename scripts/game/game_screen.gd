@@ -1354,10 +1354,7 @@ func _confirm_restart() -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not _supports_sessions() or not event.is_action_pressed("ui_cancel") or event.is_echo():
 		return
-	if exit_confirmation.visible:
-		_on_exit_stay_pressed()
-	else:
-		_on_back_pressed()
+	handle_system_back()
 	get_viewport().set_input_as_handled()
 
 
@@ -1500,3 +1497,9 @@ func _open_worlds() -> void:
 		_exit_pending = false
 		completion_overlay.status_label.text = "Couldn't open Explore Worlds. Try again."
 		completion_overlay.status_label.show()
+
+func handle_system_back() -> void:
+	if exit_confirmation.visible:
+		_on_exit_stay_pressed()
+	else:
+		_on_back_pressed()

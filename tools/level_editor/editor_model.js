@@ -1,5 +1,12 @@
 /* Editor-only navigation and viewport helpers. No DOM or game dependencies. */
 (function(root){
+  function layerVisibility(mode="scene",preview=false,decorations=true){
+    if(preview)return {background:true,targets:true,decorations:true};
+    if(mode==="targets")return {background:false,targets:true,decorations:false};
+    if(mode==="decorations")return {background:false,targets:false,decorations:true};
+    if(mode==="skeleton")return {background:false,targets:true,decorations:true};
+    return {background:true,targets:true,decorations:!!decorations};
+  }
   function levelGroups(registry, levels){
     const byPath=new Map(levels.map(l=>[l.path,l]));
     const registered=new Set();
@@ -67,6 +74,6 @@
     }
     return best;
   }
-  const api={previewHit,levelGroups,assetTree,orientation,viewportFrame,fitView,insideFrame};
+  const api={layerVisibility,previewHit,levelGroups,assetTree,orientation,viewportFrame,fitView,insideFrame};
   if(typeof module!=="undefined")module.exports=api;else root.EditorModel=api;
 })(globalThis);
