@@ -55,19 +55,19 @@
           "enabled": true
         },
         {
-          "id": "level_011",
-          "path": "res://levels/level_011.json",
-          "enabled": false
+          "id": "level_013",
+          "path": "res://levels/level_013.json",
+          "enabled": true
         },
         {
-          "id": "level_012",
-          "path": "res://levels/level_012.json",
-          "enabled": false
+          "id": "level_014",
+          "path": "res://levels/level_014.json",
+          "enabled": true
         },
         {
-          "id": "level_006",
-          "path": "res://levels/level_006.json",
-          "enabled": false
+          "id": "level_015",
+          "path": "res://levels/level_015.json",
+          "enabled": true
         }
       ]
     }
