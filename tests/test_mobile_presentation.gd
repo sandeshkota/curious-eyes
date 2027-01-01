@@ -138,7 +138,7 @@ func _run() -> void:
 		_finish()
 		return
 	check(nav.get_history() == ["home", "categories"], "No intermediate level screen in history")
-	check(safe_child(game.back_button, game) and game.back_button.position.y < game.size.y / 4.0 and game.back_button.position.x < game.size.x / 4.0, "Gameplay Back stays inset at top left")
+	check(safe_child(game.back_button, game) and game.top_bar.get_global_rect().grow(1.0).encloses(game.back_button.get_global_rect()) and absf(game.back_button.get_global_rect().position.x - game.top_bar.get_global_rect().position.x) <= 1.0, "Gameplay Back stays inset at top left")
 	check(safe_child(game.play_area, game) and safe_child(game.target_tray, game), "Artwork and tray inset from edges")
 	check(game.scene_content.modulate == Color.WHITE, "Dark UI does not recolor game art")
 	check(bg_color(game).is_equal_approx(STYLE.dark_color(STYLE.BACKGROUND)), "Gameplay background uses dark mode")

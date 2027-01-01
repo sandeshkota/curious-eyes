@@ -83,10 +83,15 @@ theme_override_constants/margin_bottom = 8
 layout_mode = 2
 script = ExtResource("2_u3wq2")
 
-[node name="BackSlot" type="Control" parent="MainLayout/TopBarMargin/TopBar"]
+[node name="BackButton" type="Button" parent="MainLayout/TopBarMargin/TopBar"]
 custom_minimum_size = Vector2(144, 96)
 layout_mode = 2
-mouse_filter = 2
+size_flags_vertical = 4
+mouse_filter = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 32
+text = "Back"
+tooltip_text = "Back"
 
 [node name="LevelInfo" type="VBoxContainer" parent="MainLayout/TopBarMargin/TopBar" unique_id=1571704505]
 layout_mode = 2
@@ -198,17 +203,6 @@ anchor_bottom = 0.0
 grow_horizontal = 1
 grow_vertical = 1
 
-
-[node name="BackButton" type="Button" parent="."]
-z_index = 20
-layout_mode = 0
-offset_left = 32.0
-offset_top = 32.0
-offset_right = 176.0
-offset_bottom = 128.0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 32
-text = "Back"
 
 [node name="ExitConfirmation" type="Control" parent="."]
 visible = false

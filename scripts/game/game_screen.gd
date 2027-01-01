@@ -56,7 +56,7 @@ enum CompletionState {
 @onready var hint_button: Button = $MainLayout/TopBarMargin/TopBar/HintButton
 @onready var hitbox_debug_overlay: HitboxDebugOverlay = $HitboxDebugOverlay
 @onready var error_overlay = $LevelErrorOverlay
-@onready var back_button: Button = $BackButton
+@onready var back_button: Button = $MainLayout/TopBarMargin/TopBar/BackButton
 @onready var exit_confirmation: Control = $ExitConfirmation
 @onready var exit_title: Label = $ExitConfirmation/Center/Panel/Content/Title
 @onready var exit_message: Label = $ExitConfirmation/Center/Panel/Content/Message
@@ -101,9 +101,6 @@ func _ready() -> void:
 	_base_touch_padding = target_input_controller.maximum_touch_padding
 	_configure_exit_controls()
 	SAFE_LAYOUT.bind(self, $MainLayout, GAME_INSETS)
-	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
-	slot.item_rect_changed.connect(_align_back_button)
-	_align_back_button.call_deferred()
 	scene_zoom.configure(play_area, scene_content)
 	decoration_background = Node2D.new()
 	decoration_background.name = "BackgroundDecorations"
@@ -1356,12 +1353,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	handle_system_back()
 	get_viewport().set_input_as_handled()
-
-
-func _align_back_button() -> void:
-	var slot: Control = $MainLayout/TopBarMargin/TopBar/BackSlot
-	back_button.position = slot.global_position - global_position + Vector2(0, maxf(0.0, (slot.size.y - 96.0) / 2.0))
-	back_button.size = Vector2(slot.size.x, 96)
 
 
 func _resolve_gameplay_mode(requested: String = "") -> String:
