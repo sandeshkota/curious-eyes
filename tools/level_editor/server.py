@@ -25,7 +25,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 MARKER = "CE_EDITOR_VALIDATION "
 MAX_BODY = 4 * 1024 * 1024
-STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/decoration_model.js": "decoration_model.js", "/level_generator.js": "level_generator.js", "/generator_ui.js": "generator_ui.js", "/style.css": "style.css"}
+STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/decoration_model.js": "decoration_model.js", "/level_generator.js": "level_generator.js", "/generator_ui.js": "generator_ui.js", "/generation_tools.js": "generation_tools.js", "/style.css": "style.css"}
 
 
 class Problem(Exception):
@@ -422,6 +422,157 @@ class Project:
                     "rows": rows, "passed": sum(not r["errors"] and not r["warnings"] for r in rows),
                     "warned": sum(not r["errors"] and bool(r["warnings"]) for r in rows),
                     "failed": sum(bool(r["errors"]) for r in rows)}
+
+    def generation_batch_limit(self):
+        generator = self.config.get("generator", {})
+        value = generator.get("batchLimit", 20) if isinstance(generator, dict) else 20
+        return value if type(value) is int and 1 <= value <= 40 else 20
+
+    def generated_batch_report(self, request, *, snapshot=None):
+        """Read-only validation of new candidates; the same check runs on commit."""
+        candidates = request.get("levels")
+        if not isinstance(candidates, list) or not 1 <= len(candidates) <= self.generation_batch_limit():
+            raise Problem(f"Choose 1–{self.generation_batch_limit()} generated levels.")
+        with self.lock:
+            snapshot = snapshot or self.registry_data()
+            if request.get("registry_version") != snapshot["version"]:
+                raise Problem("Registry changed since generation. Refresh and generate again.", 409)
+            registry = snapshot["data"]
+            reserved = set(self.retired_ids())
+            reserved_paths = set()
+            for row in self.list_levels():
+                reserved.add(row["id"])
+                reserved_paths.add(self.level_path(row["path"]))
+            for item, _, _ in self.bin_records():
+                reserved.add(item["id"])
+                reserved_paths.add(self.level_path(item["path"]))
+            for cat in registry["categories"]:
+                for entry in cat["levels"]:
+                    reserved.add(entry["id"])
+                    reserved_paths.add(self.level_path(entry["path"]))
+            reports, items = [], []
+            for i, data in enumerate(candidates):
+                ident = data.get("id") if isinstance(data, dict) else None
+                row = {"index": i, "id": ident if isinstance(ident, str) else "", "errors": [], "warnings": []}
+                reports.append(row)
+                try:
+                    self.verify_level_paths(data)
+                    if not data.get("background") or not isinstance(data.get("targets"), list) or not data["targets"]:
+                        raise Problem("Generated level needs a background and targets.")
+                    path = "res://levels/" + ident + ".json"
+                    p = self.level_path(path)
+                    if ident in reserved or p in reserved_paths or p.exists() or p != self.levels / (ident + ".json") or (self.levels / (ident + ".json")).is_symlink():
+                        raise Problem("Level ID or path already exists, is reserved by Bin/registry, or was retired: " + ident, 409)
+                    reserved.add(ident)
+                    reserved_paths.add(p)
+                    items.append({"index": i, "expected_id": ident, "data": data})
+                except (Problem, ValueError, TypeError, OSError) as e:
+                    row["errors"].append(str(e))
+                    if isinstance(e, Problem):
+                        row["errors"].extend(e.errors)
+            registry_errors = []
+            if items:
+                answer = self.validator("bulk", {"registry": registry, "items": items, "strict_generation": True})
+                expected = {v["index"]: v["data"] for v in items}
+                if not isinstance(answer, dict) or not isinstance(answer.get("items"), list) or not isinstance(answer.get("registry_errors"), list):
+                    raise Problem("Generated batch validation did not finish.", 503)
+                seen = set()
+                for item in answer["items"]:
+                    if (not isinstance(item, dict) or type(item.get("index")) not in (int, float)
+                            or item["index"] not in expected or item["index"] in seen
+                            or not isinstance(item.get("errors"), list) or not isinstance(item.get("warnings", []), list)):
+                        raise Problem("Generated batch returned an invalid validation row.", 503)
+                    idx = int(item["index"])
+                    seen.add(idx)
+                    reports[idx]["errors"].extend(item["errors"])
+                    reports[idx]["warnings"].extend(item.get("warnings", []))
+                    if not reports[idx]["errors"]:
+                        reports[idx]["warnings"].extend(self.level_warnings(expected[idx]))
+                if seen != set(expected):
+                    raise Problem("Generated batch did not validate every candidate.", 503)
+                registry_errors = answer["registry_errors"]
+            return {"rows": reports, "registry_errors": registry_errors,
+                    "valid": sum(not v["errors"] for v in reports),
+                    "failed": sum(bool(v["errors"]) for v in reports)}
+
+    def save_generated_batch(self, request):
+        """Create approved new levels only. Optionally append them as disabled.
+        All validation and conflict checks happen before writes. Exclusive file
+        creation cannot overwrite even a file created by another process.
+        Roll back files we created if a later write/registry check fails.
+        """
+        with self.lock:
+            snapshot = self.registry_data()
+            report = self.generated_batch_report(request, snapshot=snapshot)
+            if report["failed"]:
+                details = [f'{row["id"] or row["index"]}: {e}' for row in report["rows"] for e in row["errors"]]
+                raise Problem("No generated levels saved. Fix failed candidates.", 422, details)
+            levels = request["levels"]
+            category = request.get("category")
+            if category is not None and (not isinstance(category, str) or not category):
+                raise Problem("Choose a destination category or save unregistered drafts.")
+            registry = copy.deepcopy(snapshot["data"])
+            destination = None
+            if category is not None:
+                destination = next((c for c in registry["categories"] if c["id"] == category), None)
+                if destination is None:
+                    raise Problem("Destination category no longer exists.", 409)
+                # Generated content is never published automatically.
+                for data in levels:
+                    destination["levels"].append({"id": data["id"], "path": "res://levels/"+data["id"]+".json", "enabled": False})
+                errors = self.validator("registry", registry)
+                if errors:
+                    raise Problem("No generated levels saved. Registry validation failed.", 422, errors)
+            # Catch a change outside the editor during Godot validation.
+            if self.registry_data()["version"] != snapshot["version"]:
+                raise Problem("Registry changed during validation. Nothing saved.", 409)
+            live = {row["id"] for row in self.list_levels()}
+            live.update(self.retired_ids())
+            binned = self.bin_records()
+            live.update(row["id"] for row, _, _ in binned)
+            binned_paths = {self.level_path(row["path"]) for row, _, _ in binned}
+            prepared = []
+            for data in levels:
+                self.verify_level_paths(data)
+                path = "res://levels/" + data["id"] + ".json"
+                p = self.level_path(path)
+                if data["id"] in live or p in binned_paths or p.exists() or p != self.levels / (data["id"] + ".json") or (self.levels / (data["id"] + ".json")).is_symlink():
+                    raise Problem("Level conflict appeared during validation. Nothing saved.", 409)
+                prepared.append((p, encode(data), path, data))
+            created = []
+            try:
+                # Stage files on the same volume. Hard-linking staged complete
+                # bytes into a new name is atomic and exclusive.
+                with tempfile.TemporaryDirectory(prefix=".ce-batch-", dir=self.levels) as tmp:
+                    for i, (p, raw, path, data) in enumerate(prepared):
+                        temporary = Path(tmp) / (str(i) + ".json")
+                        with temporary.open("xb") as f:
+                            f.write(raw)
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.link(temporary, p)
+                        created.append((p, raw))
+                    if self.registry_data()["version"] != snapshot["version"]:
+                        raise Problem("Registry changed during batch save.", 409)
+                    if destination is not None:
+                        old = self.registry.read_bytes()
+                        if digest(old) != snapshot["version"]:
+                            raise Problem("Registry changed during batch save.", 409)
+                        self.backup(self.registry, old)
+                        atomic_write(self.registry, encode(registry))
+            except Exception:
+                # Preserve any externally edited file, and never remove files
+                # referenced by an externally changed registry.
+                current_registry = self.registry_data()["data"]
+                protected = {self.level_path(e["path"]) for c in current_registry["categories"] for e in c["levels"]}
+                for p, raw in reversed(created):
+                    if p not in protected and p.is_file() and p.read_bytes() == raw:
+                        p.unlink()
+                raise
+            return {"ok": True, "levels": [{"path": path, "id": data["id"], "name": data["name"], "version": digest(raw)}
+                    for _, raw, path, data in prepared],
+                    "registry": self.registry_data(),
+                    "message": f"Saved {len(prepared)} generated level(s) " + ("as disabled levels." if destination is not None else "as unregistered drafts.")}
 
     def save(self, request):
         with self.lock:
@@ -943,6 +1094,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.stress(body))
                 elif url.path == "/api/bulk-validate":
                     self.respond(p.bulk_validate(body))
+                elif url.path == "/api/validate-generated-batch":
+                    self.respond(p.generated_batch_report(body))
+                elif url.path == "/api/save-generated-batch":
+                    self.respond(p.save_generated_batch(body))
                 elif url.path == "/api/save":
                     self.respond(p.save(body))
                 elif url.path == "/api/register":

@@ -5,167 +5,167 @@
   "name": "Room",
   "difficulty": "intermediate",
   "scene_size": {
-    "width": 1086,
-    "height": 1448
+	"width": 1086,
+	"height": 1448
   },
   "background": "res://assets/backgrounds/backgrounds/everyday_world/study_001.png",
   "targets": [
-    {
-      "id": "padlock_01",
-      "name": "Padlock",
-      "position": {
-        "x": 0.3648443,
-        "y": 0.4473946
-      },
-      "color": "#78A38B",
-      "sprite": {
-        "path": "res://assets/objects/everyday_world/misc/padlock_01.png",
-        "width": 90.605,
-        "height": 120
-      },
-      "hitbox": {
-        "type": "rectangle",
-        "width": 84.05,
-        "height": 112.969
-      }
-    },
-    {
-      "id": "strawberry_01",
-      "name": "Strawberry",
-      "position": {
-        "x": 0.3473896,
-        "y": 0.7190512
-      },
-      "color": "#78A38B",
-      "sprite": {
-        "path": "res://assets/objects/everyday_world/misc/strawberry_01.png",
-        "width": 102.906,
-        "height": 120
-      },
-      "hitbox": {
-        "type": "rectangle",
-        "width": 96.343,
-        "height": 113.438
-      }
-    },
-    {
-      "id": "sunglasses_01",
-      "name": "Sunglasses",
-      "position": {
-        "x": 0.9329916,
-        "y": 0.9259018
-      },
-      "color": "#78A38B",
-      "sprite": {
-        "path": "res://assets/objects/everyday_world/misc/sunglasses_01.png",
-        "width": 138.391,
-        "height": 87.797
-      },
-      "hitbox": {
-        "type": "rectangle",
-        "width": 131.363,
-        "height": 80.773
-      }
-    },
-    {
-      "id": "umbrella_01",
-      "name": "Umbrella",
-      "position": {
-        "x": 0.7939759,
-        "y": 0.2708584
-      },
-      "color": "#78A38B",
-      "sprite": {
-        "path": "res://assets/objects/everyday_world/misc/umbrella_01.png",
-        "width": 88.846,
-        "height": 120
-      },
-      "hitbox": {
-        "type": "rectangle",
-        "width": 83.22,
-        "height": 114.375
-      }
-    },
-    {
-      "id": "coin_purse_01",
-      "name": "Coin Purse",
-      "position": {
-        "x": 0.4630522,
-        "y": 0.3527861
-      },
-      "color": "#78A38B",
-      "sprite": {
-        "path": "res://assets/objects/everyday_world/misc/coin_purse_01.png",
-        "width": 120,
-        "height": 106.783
-      },
-      "hitbox": {
-        "type": "rectangle",
-        "width": 112.969,
-        "height": 100.226
-      }
-    }
+	{
+	  "id": "padlock_01",
+	  "name": "Padlock",
+	  "position": {
+		"x": 0.3648443,
+		"y": 0.4473946
+	  },
+	  "color": "#78A38B",
+	  "sprite": {
+		"path": "res://assets/objects/everyday_world/misc/padlock_01.png",
+		"width": 90.605,
+		"height": 120
+	  },
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 84.05,
+		"height": 112.969
+	  }
+	},
+	{
+	  "id": "strawberry_01",
+	  "name": "Strawberry",
+	  "position": {
+		"x": 0.3473896,
+		"y": 0.7190512
+	  },
+	  "color": "#78A38B",
+	  "sprite": {
+		"path": "res://assets/objects/everyday_world/misc/strawberry_01.png",
+		"width": 102.906,
+		"height": 120
+	  },
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 96.343,
+		"height": 113.438
+	  }
+	},
+	{
+	  "id": "sunglasses_01",
+	  "name": "Sunglasses",
+	  "position": {
+		"x": 0.9329916,
+		"y": 0.9259018
+	  },
+	  "color": "#78A38B",
+	  "sprite": {
+		"path": "res://assets/objects/everyday_world/misc/sunglasses_01.png",
+		"width": 138.391,
+		"height": 87.797
+	  },
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 131.363,
+		"height": 80.773
+	  }
+	},
+	{
+	  "id": "umbrella_01",
+	  "name": "Umbrella",
+	  "position": {
+		"x": 0.7939759,
+		"y": 0.2708584
+	  },
+	  "color": "#78A38B",
+	  "sprite": {
+		"path": "res://assets/objects/everyday_world/misc/umbrella_01.png",
+		"width": 88.846,
+		"height": 120
+	  },
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 83.22,
+		"height": 114.375
+	  }
+	},
+	{
+	  "id": "coin_purse_01",
+	  "name": "Coin Purse",
+	  "position": {
+		"x": 0.4630522,
+		"y": 0.3527861
+	  },
+	  "color": "#78A38B",
+	  "sprite": {
+		"path": "res://assets/objects/everyday_world/misc/coin_purse_01.png",
+		"width": 120,
+		"height": 106.783
+	  },
+	  "hitbox": {
+		"type": "rectangle",
+		"width": 112.969,
+		"height": 100.226
+	  }
+	}
   ],
   "decorations": [
-    {
-      "id": "decor_apple_01",
-      "position": {
-        "x": 0.5096852,
-        "y": 0.4973517
-      },
-      "sprite": {
-        "path": "res://assets/objects/garden/apple_01.png",
-        "width": 180,
-        "height": 120
-      },
-      "layer": "foreground",
-      "opacity": 1,
-      "draw_order": 0
-    },
-    {
-      "id": "decor_book_01",
-      "position": {
-        "x": 0.3286204,
-        "y": 0.8339492
-      },
-      "sprite": {
-        "path": "res://assets/objects/garden/book_01.png",
-        "width": 180,
-        "height": 145.054
-      },
-      "layer": "foreground",
-      "opacity": 1,
-      "draw_order": 1
-    },
-    {
-      "id": "decor_book_01_2",
-      "position": {
-        "x": 0.8021502,
-        "y": 0.582935
-      },
-      "sprite": {
-        "path": "res://assets/objects/garden/book_01.png",
-        "width": 129.4,
-        "height": 104.277
-      },
-      "layer": "foreground",
-      "opacity": 1,
-      "draw_order": 2
-    },
-    {
-      "id": "decor_egg_01",
-      "position": {
-        "x": 0.4887917,
-        "y": 0.3527292
-      },
-      "sprite": {
-        "path": "res://assets/objects/garden/egg_01.png",
-        "width": 81.566,
-        "height": 106.576
-      },
-      "layer": "foreground",
-      "opacity": 1,
-      "draw_order": 3
-    }
+	{
+	  "id": "decor_apple_01",
+	  "position": {
+		"x": 0.5096852,
+		"y": 0.4973517
+	  },
+	  "sprite": {
+		"path": "res://assets/objects/garden/apple_01.png",
+		"width": 180,
+		"height": 120
+	  },
+	  "layer": "foreground",
+	  "opacity": 1,
+	  "draw_order": 0
+	},
+	{
+	  "id": "decor_book_01",
+	  "position": {
+		"x": 0.3286204,
+		"y": 0.8339492
+	  },
+	  "sprite": {
+		"path": "res://assets/objects/garden/book_01.png",
+		"width": 180,
+		"height": 145.054
+	  },
+	  "layer": "foreground",
+	  "opacity": 1,
+	  "draw_order": 1
+	},
+	{
+	  "id": "decor_book_01_2",
+	  "position": {
+		"x": 0.8021502,
+		"y": 0.582935
+	  },
+	  "sprite": {
+		"path": "res://assets/objects/garden/book_01.png",
+		"width": 129.4,
+		"height": 104.277
+	  },
+	  "layer": "foreground",
+	  "opacity": 1,
+	  "draw_order": 2
+	},
+	{
+	  "id": "decor_egg_01",
+	  "position": {
+		"x": 0.4887917,
+		"y": 0.3527292
+	  },
+	  "sprite": {
+		"path": "res://assets/objects/garden/egg_01.png",
+		"width": 81.566,
+		"height": 106.576
+	  },
+	  "layer": "foreground",
+	  "opacity": 1,
+	  "draw_order": 3
+	}
   ]
 }

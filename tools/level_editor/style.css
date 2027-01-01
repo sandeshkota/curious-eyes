@@ -159,3 +159,22 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .level-management-row .level-row{flex:1;min-width:0}
 .level-enable{flex:none;padding:5px 8px;font-size:.75rem}
 #layerView{max-width:210px}
+
+/* Step 82 – grouped rules, new-level review, and quality audit. */
+.generator-section{border:1px solid var(--line);border-radius:9px;padding:9px;margin:8px 0;background:#fcfdfb}
+.generator-section>summary{font-weight:600;cursor:pointer}
+.generator-section .generator-grid{margin:9px 0 0}
+#batchSetup{border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:14px}
+#batchSetup>input{width:100%}
+.batch-bg-list{max-height:180px;display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:4px}
+.batch-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin:10px 0}
+.batch-card{border:1px solid var(--line);border-radius:10px;padding:10px;min-width:0;background:white}
+.batch-card .zone-card-heading{align-items:flex-start}
+.batch-preview-button{display:flex;justify-content:center;align-items:center;width:100%;min-height:132px;background:var(--paper);border:0;padding:6px}
+.batch-canvas{display:block;max-width:100%;height:auto;object-fit:contain;border-radius:4px}
+.batch-preview-detail:not(:empty){border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--paper);margin:10px 0}
+.batch-preview-detail .batch-canvas{margin:auto;max-height:55vh}
+.batch-save{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.batch-save select{flex:1;min-width:150px}
+.audit-issue{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:13px}
+.audit-issue span{overflow-wrap:anywhere}

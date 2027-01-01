@@ -3,6 +3,7 @@ extends SceneTree
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
 const Validator = preload("res://scripts/core/level_validator.gd")
+const DECORATIONS = preload("res://scripts/core/decoration_layout.gd")
 
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
@@ -115,9 +116,35 @@ func _bulk(request: Dictionary) -> Dictionary:
 					if box.intersects(other):
 						overlap_count += 1
 				rects.append(box)
+			var strict: bool = request.get("strict_generation", false) == true
 			if outside_count > 0:
-				warnings.append("%d original object(s) extend outside the scene." % outside_count)
+				var msg := "%d original object(s) extend outside the scene." % outside_count
+				if strict:
+					errors.append(msg)
+				else:
+					warnings.append(msg)
 			if overlap_count > 0:
-				warnings.append("%d original slot overlap pair(s); review conservative bounds in the editor." % overlap_count)
+				var msg := "%d original slot overlap pair(s); review conservative bounds in the editor." % overlap_count
+				if strict:
+					errors.append(msg)
+				else:
+					warnings.append(msg)
+			if strict:
+				var paths := {}
+				for t in data["targets"]:
+					var sprite_path: String = t.get("sprite", {}).get("path", "")
+					if sprite_path.is_empty():
+						errors.append(str(t["id"]) + ": generated targets require artwork")
+					elif paths.has(sprite_path):
+						errors.append("Duplicate generated target image: " + sprite_path)
+					paths[sprite_path] = true
+				var layers := DECORATIONS.build(data)
+				for d in data.get("decorations", []):
+					if paths.has(str(d["sprite"]["path"])):
+						errors.append("Generated target reused as decoration: " + str(d["sprite"]["path"]))
+				for layer in layers:
+					for row in layers[layer]:
+						if not scene.encloses(row["bounds"]):
+							errors.append(str(row["id"]) + ": generated decoration extends outside scene")
 		items.append({"index": int(item["index"]), "errors": Array(errors), "warnings": Array(warnings)})
 	return {"registry_errors": Array(registry_errors), "items": items}

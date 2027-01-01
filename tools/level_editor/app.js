@@ -510,6 +510,9 @@ function renderQuality(){
     const row=node("div","quality-flag");row.append(node("span","",label),node("strong",value?"quality-warning":"",String(value)));flags.append(row);
   }
   root.append(flags);
+  const auditButton=button("Run detailed quality check",()=>globalThis.GeneratorUI?.openAudit(),"full-width");
+  auditButton.disabled=state.busy||state.mode!=="edit";
+  root.append(auditButton);
   const settings=Quality.config(state.boot.config.quality);
   root.append(node("p","help","Estimates at "+settings.reference_width+" × "+settings.reference_play_height+" px play area. Small < "+settings.small_target_px+" px; large > "+settings.large_target_px+" px. Base + enabled alternative spots; size is not a visibility or difficulty guarantee."));
   if(!data.background)root.append(node("p","quality-warning help","No background selected."));
@@ -1252,11 +1255,11 @@ for(const [side,id] of [["library","librarySplitter"],["inspector","inspectorSpl
   splitter.addEventListener("dblclick",()=>{setWidth(side==="library"?260:315);saveSidebars();});
 }
 window.addEventListener("resize",applySidebars);applySidebars();
-window.addEventListener("beforeunload",e=>{if(dirty()||globalThis.GeneratorUI?.zoneDirty()){e.preventDefault();e.returnValue="";}});
+window.addEventListener("beforeunload",e=>{if(dirty()||globalThis.GeneratorUI?.zoneDirty()||globalThis.GeneratorUI?.batchDirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&globalThis.GeneratorUI?.cancelDrawing()){e.preventDefault();return;}
   if($("generatorDialog").open||$("zonesDialog").open)return;
-  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open||$("qualityDialog").open||$("categoryDialog").open||!$("settingsView").hidden)return;
+  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open||$("qualityDialog").open||$("categoryDialog").open||$("generatorDialog").open||$("zonesDialog").open||!$("settingsView").hidden)return;
   if(e.code==="Space"&&document.activeElement?.tagName!=="BUTTON"){e.preventDefault();space=true;}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();history(e.shiftKey?"redo":"undo",e.shiftKey?"undo":"redo");}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();history("redo","undo");}

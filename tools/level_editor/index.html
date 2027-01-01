@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curious Eyes · Level Editor</title><link rel="icon" type="image/png" href="/brand-icon.png"><link rel="stylesheet" href="/style.css"><script defer src="/geometry.js"></script><script defer src="/editor_model.js"></script><script defer src="/quality.js"></script><script defer src="/editor_features.js"></script><script defer src="/decoration_model.js"></script><script defer src="/level_generator.js"></script><script defer src="/app.js"></script><script defer src="/generator_ui.js"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curious Eyes · Level Editor</title><link rel="icon" type="image/png" href="/brand-icon.png"><link rel="stylesheet" href="/style.css"><script defer src="/geometry.js"></script><script defer src="/editor_model.js"></script><script defer src="/quality.js"></script><script defer src="/editor_features.js"></script><script defer src="/decoration_model.js"></script><script defer src="/level_generator.js"></script><script defer src="/generation_tools.js"></script><script defer src="/app.js"></script><script defer src="/generator_ui.js"></script></head>
 <body>
 <header>
   <div class="brand"><img class="logo" src="/brand-icon.png" alt="" width="44" height="44"><div><strong>Curious Eyes</strong><small>Level editor · Local development</small></div></div>
   
-  <div class="view-tabs"><button id="editorTab" class="active" aria-pressed="true">Editor</button><button id="settingsTab" aria-pressed="false">Settings</button></div><button id="newLevel">New</button><button id="duplicateLevel">Duplicate level</button><button id="generateLevel" title="Generate a scene from selected assets">Generate level</button>
+  <div class="view-tabs"><button id="editorTab" class="active" aria-pressed="true">Editor</button><button id="settingsTab" aria-pressed="false">Settings</button></div><button id="newLevel">New</button><button id="duplicateLevel">Duplicate level</button><button id="generateLevel" title="Generate a scene from selected assets">Generate level</button><button id="generateBatch" title="Create and review levels across several backgrounds">Bulk generate</button>
   <span class="spacer"></span>
   <button id="undo" title="Undo (Cmd/Ctrl+Z)">Undo</button><button id="redo">Redo</button>
   <button id="validate">Validate</button><button id="bulkValidate" title="Validate saved levels across categories">Check library</button><button class="primary" id="save">Save level</button><button id="register">Register</button>
@@ -53,13 +53,15 @@
   <div class="settings-actions"><button id="cancelSettings">Cancel</button><button id="savePanelPreferences" class="primary">Apply settings</button><span id="settingsStatus" role="status"></span></div>
 </section>
 <dialog id="generatorDialog" class="generator-dialog">
-  <div class="quality-dialog-heading"><h2>Generate level</h2><button id="generatorClose">Close</button></div>
-  <p class="help">Select asset pools and generation rules. The current scene is replaced only after validation; Undo restores it.</p>
+  <div class="quality-dialog-heading"><h2 id="generatorTitle">Generate level</h2><button id="generatorClose">Close</button></div>
+  <p class="help" id="generatorIntro">Select asset pools and generation rules. The current scene is replaced only after validation; Undo restores it.</p>
+  <section id="batchSetup" hidden></section>
   <div id="generatorSettings"></div>
   <div id="generatorPools" class="generator-pools"></div>
   <p id="generatorZoneSummary" class="help"></p>
   <p id="generatorStatus" class="generator-status" role="status" aria-live="polite"></p>
-  <div class="dialogButtons"><button id="generatorCancel">Cancel</button><button id="generatorRun" class="primary">Generate &amp; validate</button></div>
+  <section id="batchReview" hidden></section>
+  <div class="dialogButtons"><button id="generatorStop" hidden>Stop after current level</button><button id="generatorCancel">Cancel</button><button id="generatorRun" class="primary">Generate &amp; validate</button></div>
 </dialog>
 <dialog id="zonesDialog" class="generator-dialog">
   <div class="quality-dialog-heading"><h2>Placement zones</h2><button id="zonesClose">Close</button></div>

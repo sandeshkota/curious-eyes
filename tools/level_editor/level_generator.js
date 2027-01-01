@@ -4,8 +4,8 @@
   const Q=typeof module!=="undefined"?require("./quality.js"):root.Quality;
   const D=typeof module!=="undefined"?require("./decoration_model.js"):root.DecorationModel;
   const F=typeof module!=="undefined"?require("./editor_features.js"):root.EditorFeatures;
-  const defaults={targetCount:20,decorationCount:10,concealCount:4,minSize:90,maxSize:165,decorationMin:90,decorationMax:220,rotation:30,spacing:10,minimumVisible:60,concealMin:10,concealMax:40,mobileMin:24,alternatives:3,useZones:true,seed:""};
-  const limits={targetCount:[1,100],decorationCount:[0,80],concealCount:[0,80],minSize:[8,4096],maxSize:[8,4096],decorationMin:[8,4096],decorationMax:[8,4096],rotation:[0,180],spacing:[0,200],minimumVisible:[1,100],concealMin:[1,99],concealMax:[1,99],mobileMin:[0,150],alternatives:[0,6]};
+  const defaults={targetCount:20,decorationCount:10,concealCount:4,minSize:90,maxSize:165,decorationMin:90,decorationMax:220,rotation:30,spacing:10,minimumVisible:60,concealMin:10,concealMax:40,mobileMin:24,alternatives:3,edgeMargin:12,decorationSpacing:4,minCenterDistance:0,relativeSize:false,similarity:"balanced",distribution:"spread",useZones:true,seed:""};
+  const limits={targetCount:[1,100],decorationCount:[0,80],concealCount:[0,80],minSize:[8,4096],maxSize:[8,4096],decorationMin:[8,4096],decorationMax:[8,4096],rotation:[0,180],spacing:[0,200],minimumVisible:[1,100],concealMin:[1,99],concealMax:[1,99],mobileMin:[0,150],alternatives:[0,6],edgeMargin:[0,200],decorationSpacing:[0,200],minCenterDistance:[0,600]};
   const integer=new Set(["targetCount","decorationCount","concealCount","alternatives"]);
   function settings(raw={}){
     const c={...defaults,...raw};
@@ -15,8 +15,63 @@
     if(c.minSize>c.maxSize||c.decorationMin>c.decorationMax||c.concealMin>c.concealMax)throw Error("Each minimum must be less than or equal to its maximum.");
     if(c.concealCount>Math.min(c.targetCount,c.decorationCount))throw Error("Partially hidden targets cannot exceed targets or decorations.");
     if(c.concealCount&&100-c.concealMin<c.minimumVisible)throw Error("Minimum target visibility conflicts with requested concealment.");
-    c.seed=String(c.seed??"").trim().slice(0,100);c.useZones=c.useZones!==false;
+    if(!["balanced","varied","similar"].includes(c.similarity))throw Error("Invalid visual similarity preference.");
+    if(!["spread","random"].includes(c.distribution))throw Error("Invalid placement distribution.");
+    c.seed=String(c.seed??"").trim().slice(0,100);c.useZones=c.useZones!==false;c.relativeSize=c.relativeSize===true;
     return c;
+  }
+  // Relative presets use a 1080px short-edge reference on every background.
+  // Phone-size thresholds still use the actual scene and reference viewport.
+  function effectiveSettings(raw,s){
+    const c=settings(raw);
+    if(c.relativeSize){
+      const f=Math.min(s.width,s.height)/1080;
+      for(const k of ["minSize","maxSize","decorationMin","decorationMax","spacing","edgeMargin","decorationSpacing","minCenterDistance"])c[k]*=f;
+    }
+    return c;
+  }
+  const presets={
+    relaxed:{targetCount:20,decorationCount:6,concealCount:1,minSize:120,maxSize:230,decorationMin:90,decorationMax:190,rotation:10,spacing:18,edgeMargin:28,decorationSpacing:12,minCenterDistance:0,minimumVisible:85,concealMin:5,concealMax:15,mobileMin:30,alternatives:1,relativeSize:true,similarity:"varied",distribution:"spread",useZones:true},
+    explorer:{...defaults,relativeSize:true,seed:""},
+    expert:{targetCount:20,decorationCount:14,concealCount:6,minSize:70,maxSize:160,decorationMin:75,decorationMax:220,rotation:60,spacing:5,edgeMargin:12,decorationSpacing:3,minCenterDistance:0,minimumVisible:45,concealMin:20,concealMax:50,mobileMin:18,alternatives:3,relativeSize:true,similarity:"similar",distribution:"random",useZones:true}
+  };
+  // Visual similarity is a small alpha-weighted palette/aspect/coverage heuristic.
+  // No semantic image labels, external services or network calls are required.
+  function appearance(asset){
+    const m=asset.mask;let r=0,g=0,b=0,a=0,n=0;
+    if(m?.data){
+      const stride=Math.max(1,Math.floor(m.w*m.h/1024));
+      for(let i=0;i<m.w*m.h;i+=stride){
+        const p=i*4,w=m.data[p+3]/255;n++;a+=w;
+        r+=m.data[p]*w;g+=m.data[p+1]*w;b+=m.data[p+2]*w;
+      }
+    }
+    return [a?r/a/255:.5,a?g/a/255:.5,a?b/a/255:.5,Math.min(2,Math.max(-2,Math.log(asset.width/asset.height)))/4+.5,n?a/n:.5];
+  }
+  function appearanceDistance(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2],.5*(a[3]-b[3]),.25*(a[4]-b[4]));}
+  function orderPool(items,r,mode){
+    const pool=shuffle(items,r);
+    if(mode==="balanced"||pool.length<2)return pool;
+    const profiles=new Map(pool.map(a=>[a.path,appearance(a)])),first=pool.shift(),ordered=[first];
+    if(mode==="similar"){
+      const ref=profiles.get(first.path);
+      return [first,...pool.sort((a,b)=>appearanceDistance(profiles.get(a.path),ref)-appearanceDistance(profiles.get(b.path),ref))];
+    }
+    const nearest=new Map(pool.map(a=>[a.path,appearanceDistance(profiles.get(a.path),profiles.get(first.path))]));
+    while(pool.length){
+      let i=0;for(let j=1;j<pool.length;j++)if(nearest.get(pool[j].path)>nearest.get(pool[i].path))i=j;
+      const chosen=pool.splice(i,1)[0];ordered.push(chosen);
+      for(const a of pool)nearest.set(a.path,Math.min(nearest.get(a.path),appearanceDistance(profiles.get(a.path),profiles.get(chosen.path))));
+    }
+    return ordered;
+  }
+  function decorationChooser(pool,targets,assets,r,mode){
+    if(mode==="balanced")return ()=>pool[Math.floor(r()*pool.length)];
+    const refs=targets.map(t=>appearance(assets.get(t.sprite.path)));
+    const ranked=pool.map(a=>{const profile=appearance(a);return {a,d:Math.min(...refs.map(ref=>appearanceDistance(profile,ref)))};})
+      .sort((a,b)=>mode==="similar"?a.d-b.d:b.d-a.d).map(v=>v.a);
+    // Prefer the selected palette without excluding the rest of the pool.
+    return ()=>ranked[Math.min(ranked.length-1,Math.floor(r()*r()*ranked.length))];
   }
   let seedSequence=0;
   function freshSeed(){
@@ -37,8 +92,9 @@
     return !tokens.length||tokens.some(t=>path.toLowerCase().includes(t));
   }
   function areas(zones,path,kind,s,c){
-    if(!c.useZones||!zones.length)return [{left:0,top:0,right:s.width,bottom:s.height}];
-    return zones.filter(z=>matches(z,path,kind)).map(z=>({left:z.x*s.width,top:z.y*s.height,right:(z.x+z.width)*s.width,bottom:(z.y+z.height)*s.height}));
+    const m=c.edgeMargin??0,scene={left:m,top:m,right:s.width-m,bottom:s.height-m};
+    if(!c.useZones||!zones.length)return [scene];
+    return zones.filter(z=>matches(z,path,kind)).map(z=>({left:Math.max(scene.left,z.x*s.width),top:Math.max(scene.top,z.y*s.height),right:Math.min(scene.right,(z.x+z.width)*s.width),bottom:Math.min(scene.bottom,(z.y+z.height)*s.height)}));
   }
   const fits=(box,area,pad=0)=>box.left>=area.left+pad&&box.right<=area.right-pad&&box.top>=area.top+pad&&box.bottom<=area.bottom-pad;
   const padded=(b,p)=>({left:b.left-p/2,right:b.right+p/2,top:b.top-p/2,bottom:b.bottom+p/2});
@@ -105,10 +161,12 @@
       }else p={x:range(r,a.left+hx,a.right-hx),y:range(r,a.top+hy,a.bottom-hy)};
       const slot=placement(t,p,s),box=boxFor(t,s,slot);
       if(!usable.some(area=>fits(box,area,.005))||collision(box,occupied,gap))continue;
+      if(kind==="target"&&c.minCenterDistance>0&&occupied.some(v=>distance(p,center(v.box??v))<c.minCenterDistance))continue;
       if(prior.some(q=>distance(p,q)<Math.max(8,Math.min(hx,hy)*.35)))continue;
       if(!accept(slot,box))continue;
       const spread=occupied.length?Math.min(...occupied.map(v=>distance(p,center(v.box??v)))):0;
       const rank=prefer?-distance(p,prefer):spread;
+      if(!prefer&&c.distribution==="random")return {slot,box};
       if(rank>score){best={slot,box};score=rank;}
       if(++valid>=(prefer?5:12))break;
     }
@@ -144,8 +202,9 @@
     }
   }
   function generate(level,objects,props,zones,raw,quality={}){
-    const c=settings(raw),s=level.scene_size;
-    if(!level.background||!s||!(s.width>0&&s.height>0))throw Error("Choose a background before generating.");
+    const s=level.scene_size;
+    if(!level.background||!s||!(Number.isFinite(s.width)&&Number.isFinite(s.height)&&s.width>0&&s.height>0))throw Error("Choose a background before generating.");
+    const c=effectiveSettings(raw,s);
     const obj=[...validateAssets(objects).values()],decPool=[...validateAssets(props).values()],assets=validateAssets([...objects,...props]);
     if(obj.length<c.targetCount)throw Error("Select at least "+c.targetCount+" distinct object images (currently "+obj.length+").");
     if(c.decorationCount&&!decPool.length)throw Error("Select at least one decoration image.");
@@ -155,7 +214,7 @@
     for(let attempt=0;attempt<4;attempt++){
       try{
         const targets=[],decorations=[],occupied=[],propBoxes=[],rows=[];
-        const candidates=shuffle(obj,r);
+        const candidates=orderPool(obj,r,c.similarity);
         // A pool can contain sprites whose aspect ratio cannot meet the mobile minimum.
         // Skip them rather than stretching the artwork or silently lowering the setting.
         for(const a of candidates){
@@ -174,6 +233,7 @@
         const targetPaths=new Set(targets.map(t=>t.sprite.path));
         const dec=decPool.filter(a=>!targetPaths.has(a.path));
         if(c.decorationCount&&!dec.length)throw Error("All decoration images were used as targets. Choose additional decoration-only images or reduce target count.");
+        const chooseDecoration=dec.length?decorationChooser(dec,targets,assets,r,c.similarity):null;
         let concealed=0;
         // Keep every target except the one being partially concealed clear of the prop.
         for(const t of shuffle(targets,r)){
@@ -181,12 +241,12 @@
           const targetSlot=D.original(t),tc=G.center(t,s),tb=boxFor(t,s,targetSlot),others=occupied.filter(x=>x.id!==t.id);
           let chosen=null;
           for(let i=0;i<200;i++){
-            const a=dec[Math.floor(r()*dec.length)];
+            const a=chooseDecoration();
             const d=makeDecoration(a,range(r,c.decorationMin,c.decorationMax),Q.uniqueId([...targets,...decorations],"decor_"+filename(a.path)),G.round(range(r,-c.rotation,c.rotation)),decorations.length,"foreground");
             const theta=r()*Math.PI*2,span=Math.max(tb.width,tb.height,Math.max(d.sprite.width,d.sprite.height));
             const dist=range(r,0,span*.9);d.position={x:(tc.x+Math.cos(theta)*dist)/s.width,y:(tc.y+Math.sin(theta)*dist)/s.height};
             const slot=D.original(d),db=boxFor(d,s,slot);
-            if(!zoneBox(d,s,slot,zones,"decoration",c)||!Q.intersects(tb,db)||collision(db,others,0)||collision(db,propBoxes,2))continue;
+            if(!zoneBox(d,s,slot,zones,"decoration",c)||!Q.intersects(tb,db)||collision(db,others,0)||collision(db,propBoxes,c.decorationSpacing))continue;
             const candidate=row(d,assets),v=fraction(t,targetSlot,s,[...rows,candidate],assets),covered=(1-v)*100;
             if(covered<c.concealMin-1e-8||covered>c.concealMax+1e-8||v+1e-8<c.minimumVisible/100||mobileSize(t,targetSlot,s,v,assets,q)<c.mobileMin)continue;
             chosen={d,db,candidate};break;
@@ -198,8 +258,8 @@
         while(decorations.length<c.decorationCount){
           let result=null;
           for(let k=0;k<12;k++){
-            const a=dec[Math.floor(r()*dec.length)],d=makeDecoration(a,range(r,c.decorationMin,c.decorationMax),Q.uniqueId([...targets,...decorations],"decor_"+filename(a.path)),G.round(range(r,-c.rotation,c.rotation)),decorations.length,"background");
-            const spot=findSpot(d,s,zones,c,"decoration",[...occupied,...propBoxes],r,()=>true,null,[],2);
+            const a=chooseDecoration(),d=makeDecoration(a,range(r,c.decorationMin,c.decorationMax),Q.uniqueId([...targets,...decorations],"decor_"+filename(a.path)),G.round(range(r,-c.rotation,c.rotation)),decorations.length,"background");
+            const spot=findSpot(d,s,zones,c,"decoration",[...occupied,...propBoxes],r,()=>true,null,[],c.decorationSpacing);
             if(spot){d.position=spot.slot.position;result={d,box:spot.box};break;}
           }
           if(!result)throw Error("Not enough space for the requested decorations. Reduce count or size.");
@@ -215,7 +275,7 @@
     throw last||Error("Generation could not find a valid arrangement.");
   }
   function regenerate(level,id,items,zones,raw,quality={}){
-    const c=settings(raw),s=level.scene_size,result=G.clone(level),t=result.targets.find(x=>x.id===id);
+    const s=level.scene_size,c=effectiveSettings(raw,s),result=G.clone(level),t=result.targets.find(x=>x.id===id);
     if(!t)throw Error("Select a target to regenerate.");
     const assets=validateAssets(items),rows=foreground(result.decorations||[],assets),enabled=result.randomization?.enabled===true;
     // Existing alternate spots must remain compatible with the relocated target.
@@ -237,6 +297,6 @@
     if(plan.placements?.length)t.placements=plan.placements;else delete t.placements;
     return result;
   }
-  const api={defaults,limits,settings,freshSeed,rng,matches,areas,generate,regenerate,fraction,mobileSize,mask,foreground,allSlots};
+  const api={defaults,limits,settings,effectiveSettings,presets,appearance,appearanceDistance,orderPool,freshSeed,rng,matches,areas,generate,regenerate,fraction,mobileSize,mask,foreground,allSlots};
   if(typeof module!=="undefined")module.exports=api;else root.LevelGenerator=api;
 })(globalThis);
