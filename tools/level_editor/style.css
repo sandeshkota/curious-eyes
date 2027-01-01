@@ -109,3 +109,45 @@ main{grid-template-columns:260px minmax(260px,1fr) 315px}
 .rotation-tools{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .rotation-tools label{display:flex;align-items:center;gap:4px}
 .rotation-tools input{width:68px!important;margin:0!important;padding:4px 5px}
+
+/* Step 77: resizable, independently collapsible sidebars. */
+#editorView{--left-pane:260px;--right-pane:315px;--left-divider:7px;--right-divider:7px;grid-template-columns:var(--left-pane) var(--left-divider) minmax(260px,1fr) var(--right-divider) var(--right-pane)}
+#editorView.library-collapsed{--left-pane:0px!important;--left-divider:0px}
+#editorView.inspector-collapsed{--right-pane:0px!important;--right-divider:0px}
+#editorView.library-collapsed #libraryPane,#editorView.library-collapsed #librarySplitter,#editorView.inspector-collapsed #inspectorPane,#editorView.inspector-collapsed #inspectorSplitter{display:none}
+/* Explicit columns prevent a collapsed panel from shifting the center. */
+#libraryPane{grid-column:1}#librarySplitter{grid-column:2}.workspace{grid-column:3}#inspectorSplitter{grid-column:4}#inspectorPane{grid-column:5}
+.sidebar-splitter{cursor:col-resize;background:#dce4dc;touch-action:none;position:relative;min-width:0}
+.sidebar-splitter::after{content:"";position:absolute;top:44%;bottom:44%;left:2px;right:2px;border-radius:3px;background:#96a79a}
+.sidebar-splitter:hover,.sidebar-splitter:focus-visible{background:#a7bdab;outline:none}
+.sidebar-dragging,.sidebar-dragging *{cursor:col-resize!important;user-select:none!important}
+#decorationInspector{display:contents}
+#decorationsList{max-height:320px;overflow:auto}
+.decoration-heading{font-size:12px;color:var(--muted);margin:9px 0 3px}
+#decorationLayerControl{display:block;margin-bottom:7px}
+#decorationLayerControl select{display:block;width:100%;margin-top:3px}
+#toggleLibrary,#toggleInspector{font-size:12px;padding:5px 7px}
+#objectTab,#decorationTab,#backgroundTab{white-space:normal}
+@media(max-width:760px){
+  #editorView{display:flex;flex-direction:column}
+  #editorView .sidebar-splitter{display:none}
+  #editorView .workspace{order:-1;min-height:480px;height:70vh}
+  #editorView .panel{overflow:visible}
+}
+
+/* Step 78 – reusable placement zones and level generation. */
+.generator-dialog{width:min(880px,94vw);max-width:94vw;max-height:92vh;overflow:auto}
+.generator-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:9px;margin:10px 0}
+.generator-pools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.generator-pool,.zone-card{border:1px solid var(--line);border-radius:9px;padding:10px;min-width:0;margin-bottom:8px}
+.generator-pool>input{width:100%;margin-bottom:6px}
+.zone-card-heading{display:flex;justify-content:space-between;align-items:center;gap:7px;margin-bottom:6px}
+.zone-card-heading h3{margin:0}
+.generator-asset-list{max-height:220px;overflow:auto;margin-top:6px;border-top:1px solid var(--line)}
+.generator-asset-row{display:flex;align-items:center;gap:8px;padding:5px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.generator-asset-row img{width:35px;height:35px;object-fit:contain;background:var(--paper);border-radius:4px}
+.generator-asset-row span{overflow-wrap:anywhere;color:var(--ink)}
+.generator-status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;min-height:16px}
+.seed-row{display:flex;align-items:center;gap:4px}
+.seed-row input{min-width:0;flex:1}
+@media(max-width:650px){.generator-pools{grid-template-columns:1fr}}

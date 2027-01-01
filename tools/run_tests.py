@@ -32,7 +32,7 @@ def stage_project(destination):
         raise FileNotFoundError(f"Missing regression fixtures: {FIXTURES}")
 
     ignored = {
-        "levels", "assets/backgrounds", "assets/objects", "assets/previews",
+        "levels", "assets/backgrounds", "assets/objects", "assets/decorations", "assets/previews",
         "tools/level_editor/examples", "tools/level_editor/test_fixtures",
         "tools/level_editor/bin", "build", ".godot", ".git",
         "export_presets.cfg", "export_credentials.cfg", "override.cfg",

@@ -2,11 +2,12 @@
 (function(root){
   const panels={
     library:[["library:levels","Categories & levels"],["library:assets","Asset library"]],
-    inspector:[["inspector:level","Level details"],["inspector:replay","Replay randomization"],["inspector:scene","Scene & background"],["inspector:hints","Hints"],["inspector:touch","Adaptive touch overrides"],["inspector:quality","Quality & statistics"],["inspector:targets","Targets"],["inspector:target","Selected target"],["inspector:sprite","Sprite"],["inspector:hitbox","Hitbox"],["inspector:placements","Alternative hiding spots"]]
+    inspector:[["inspector:level","Level details"],["inspector:replay","Replay randomization"],["inspector:scene","Scene & background"],["inspector:hints","Hints"],["inspector:touch","Adaptive touch overrides"],["inspector:quality","Quality & statistics"],["inspector:targets","Targets"],["inspector:decorations","Decorations"],["inspector:decoration","Selected decoration"],["inspector:target","Selected target"],["inspector:sprite","Sprite"],["inspector:hitbox","Hitbox"],["inspector:placements","Alternative hiding spots"]]
   };
-  const nested=[["category","Category level lists"],["unregistered","Unregistered levels"],["bin","Bin"],["background","Background folders"],["object","Object folders"],["placement","Individual alternative spots"]];
+  const nested=[["category","Category level lists"],["unregistered","Unregistered levels"],["bin","Bin"],["background","Background folders"],["object","Object folders"],["decoration","Decoration folders"],["placement","Individual alternative spots"]];
   function preferences(raw){
-    const p={order:{},open:{},categorySort:"registry",folderSort:"asc"};
+    const p={order:{},open:{},categorySort:"registry",folderSort:"asc",visibilityWarningPercent:null};
+    if(Number.isFinite(raw?.visibilityWarningPercent)&&raw.visibilityWarningPercent>=0&&raw.visibilityWarningPercent<=100)p.visibilityWarningPercent=raw.visibilityWarningPercent;
     for(const [side,items] of Object.entries(panels)){
       const keys=items.map(([key])=>key),given=Array.isArray(raw?.order?.[side])?raw.order[side]:[];
       p.order[side]=[...new Set([...given.filter(k=>keys.includes(k)),...keys])];
@@ -17,7 +18,7 @@
     return p;
   }
   function defaultOpen(p,key){
-    const type=key.startsWith("level:category:")?"category":key==="level:unregistered"?"unregistered":key==="level:bin"?"bin":key.startsWith("asset:background:")?"background":key.startsWith("asset:object:")?"object":key.startsWith("placement:")?"placement":key;
+    const type=key.startsWith("level:category:")?"category":key==="level:unregistered"?"unregistered":key==="level:bin"?"bin":key.startsWith("asset:background:")?"background":key.startsWith("asset:object:")?"object":key.startsWith("asset:decoration:")?"decoration":key.startsWith("placement:")?"placement":key;
     return p.open[type]===true;
   }
   const compare=(a,b,sort)=>sort==="registry"?0:(sort==="desc"?-1:1)*a.localeCompare(b,undefined,{numeric:true,sensitivity:"base"});

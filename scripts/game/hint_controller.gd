@@ -9,6 +9,7 @@ const MAX_HINTS: int = 20
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 @export var config: Resource = DEFAULT_CONFIG
 
+var occlusion_input: Node
 var reduced_motion: bool = false
 var clearer_clues: bool = false
 
@@ -140,7 +141,31 @@ func _target_bounds(target: Node2D) -> Rect2:
 	if not _is_eligible(target) or not is_inside_tree():
 		return Rect2()
 	var polygon: PackedVector2Array = target.get_hitbox_screen_polygon()
-	if polygon.size() < 3:
+	if is_instance_valid(occlusion_input):
+		var visible: PackedVector2Array = occlusion_input.visible_screen_points(target)
+		if not visible.is_empty():
+			# Center the clue on a discovered visible sample, even if there
+			# are disconnected visible fragments around a foreground prop.
+			var mean := Vector2.ZERO
+			for point in visible:
+				mean += point
+			mean /= float(visible.size())
+			var anchor := visible[0]
+			var nearest := INF
+			for point in visible:
+				var distance := point.distance_squared_to(mean)
+				if distance < nearest:
+					nearest = distance
+					anchor = point
+			var visible_bounds := Rect2(visible[0], Vector2.ZERO)
+			for point in visible:
+				visible_bounds = visible_bounds.expand(point)
+			var radius := maxf(4.0, minf(visible_bounds.size.x, visible_bounds.size.y) * 0.3)
+			polygon = PackedVector2Array([anchor - Vector2.ONE, anchor + Vector2.ONE])
+			for point in visible:
+				if anchor.distance_to(point) <= radius:
+					polygon.append(point)
+	if polygon.size() < 2:
 		return Rect2()
 	# TargetObject supplies physical-screen points. Undo the viewport's
 	# final transform as well as this layer's canvas transform.

@@ -3,7 +3,8 @@ const $=id=>document.getElementById(id), canvas=$("canvas"), ctx=canvas.getConte
 const state={boot:null,data:null,path:null,version:null,saved:null,category:"",selected:null,point:-1,tab:"background",mode:"edit",hitEdit:false,polygon:null,found:new Set(),undo:[],redo:[],busy:false,orientation:"scene",previewData:null,previewLayout:{},placing:null,duplicating:null,qualityAlternates:false};
 const view={scale:1,x:0,y:0}, images=new Map();
 let drag=null, pendingDraw=false, space=false, fitPending=false;
-const groupOpen=new Map(), assetSelection=new Set();
+const groupOpen=new Map(), assetSelection=new Set(), decorationSelection=new Set(), lockedDecorations=new Set(), maskCache=new Map();
+const activeSelection=()=>state.tab==="decoration"?decorationSelection:assetSelection;
 const PREF_KEY="curious-eyes.editor.panels.v1";
 let prefs=EditorFeatures.preferences(), draftPrefs=null;
 try{prefs=EditorFeatures.preferences(JSON.parse(localStorage.getItem(PREF_KEY)));}catch{}
@@ -14,7 +15,7 @@ function applyPanelOrder(){
       if(index>=0)d.style.order=index;
     }
   for(const d of document.querySelectorAll("details[data-group]"))
-    if(["levelBrowser","assetBrowser","qualityPanel","targetsGroup"].includes(d.id)&&!d.dataset.initialized){
+    if(["levelBrowser","assetBrowser","qualityPanel","targetsGroup","decorationsGroup"].includes(d.id)&&!d.dataset.initialized){
       d.open=EditorFeatures.defaultOpen(prefs,d.dataset.group);d.dataset.initialized="true";
     }
 }
@@ -28,6 +29,13 @@ const assetURL=p=>"/api/asset?path="+encodeURIComponent(p);
 const textName=p=>p.split("/").at(-1).replace(/\.[^.]+$/,"").replace(/_/g," ");
 const displayData=()=>state.mode==="preview"&&state.previewData?state.previewData:state.data;
 const selected=()=>state.data?.targets.find(t=>t.id===state.selected);
+const decorations=()=>state.data?.decorations||[];
+const selectedDecoration=()=>decorations().find(d=>d.id===state.selected);
+const selectedItem=()=>selected()||selectedDecoration();
+const allItems=()=>[...(state.data?.targets||[]),...decorations()];
+const isDecoration=t=>!!t&&!t.hitbox;
+const itemName=t=>t.name||textName(t.sprite?.path||t.id);
+
 const serialized=()=>JSON.stringify(state.data);
 const dirty=()=>state.data&&serialized()!==state.saved;
 function status(msg,type=""){ $("status").textContent=msg; $("status").className="status "+type; }
@@ -76,7 +84,7 @@ function reset(data,path=null,version=null){
   state.data=data;state.path=path;state.version=version;state.saved=path?serialized():null;
   state.selected=null;state.placing=null;state.duplicating=null;state.previewData=null;state.previewLayout={};state.point=-1;state.undo=[];state.redo=[];state.found.clear();state.mode="edit";state.hitEdit=false;state.polygon=null;
   state.category=registeredCategory(path)?.id||state.boot.registry.data.categories[0]?.id||"";
-  assetSelection.clear();
+  assetSelection.clear();decorationSelection.clear();lockedDecorations.clear();
   renderAll();requestFit();
 }
 function nextId(){
@@ -122,10 +130,11 @@ function makeObject(path,img,p,targets){
   return t;
 }
 function rotateSelected(angle){
-  const t=selected();if(!t||!Number.isFinite(angle)||state.busy||state.mode!=="edit"||drag)return;
-  modify(()=>{const v=EditorFeatures.wrapAngle(angle);if(v===0)delete t.rotation_degrees;else t.rotation_degrees=v;},"Rotate "+t.name);
+  const t=selectedItem();if(!t||lockedDecorations.has(t.id)||!Number.isFinite(angle)||state.busy||state.mode!=="edit"||drag)return;
+  modify(()=>{const v=EditorFeatures.wrapAngle(angle);if(v===0)delete t.rotation_degrees;else t.rotation_degrees=v;},"Rotate "+itemName(t));
 }
 function placeRandomly(){
+  if(state.tab==="decoration")return placeRandomDecorations();
   if(!state.data?.background||!assetSelection.size||state.mode!=="edit"||state.busy||drag)return;
   busy(async()=>{
     const data=state.data, paths=[...assetSelection], pending=[];
@@ -133,7 +142,7 @@ function placeRandomly(){
     status("Finding clear hiding spots…");
     // Decode existing sprites too, for legacy objects with implicit dimensions.
     await Promise.all([...new Set([...paths,...data.targets.map(t=>t.sprite?.path).filter(Boolean)])].map(requireImage));
-    for(const path of paths)pending.push(makeObject(path,image(path),null,[...data.targets,...pending]));
+    for(const path of paths)pending.push(makeObject(path,image(path),null,[...allItems(),...pending]));
     const placed=EditorFeatures.randomPlacement(data.targets,pending,data.scene_size,Quality,Math.random,spriteSize);
     if(!placed)throw Error("Not enough clear space for all selected objects. Try fewer objects or smaller sprites. No objects were added.");
     const before=snapshot("Place "+placed.length+" random object"+(placed.length===1?"":"s"));
@@ -148,7 +157,7 @@ function beginDuplicate(){
   renderAll();status(state.duplicating?"Click a position for the duplicate. Escape cancels.":"Duplicate cancelled.");
 }
 function duplicateHere(t,p){
-  const data=state.data,copy=Quality.duplicateAt(t,data.targets,data.scene_size,p);
+  const data=state.data,copy=Quality.duplicateAt(t,allItems(),data.scene_size,p);
   const box=Quality.rect(copy,data.scene_size,{},spriteSize(t));
   if(Quality.outside(box,data.scene_size)){
     status("Choose a position with the entire object inside the scene.","error");return;
@@ -164,9 +173,132 @@ async function addObject(path,p){
   try{
     const img=await requireImage(path);
     if(data!==state.data||state.busy||state.mode!=="edit")return;
-    const t=makeObject(path,img,p,data.targets);
+    const t=makeObject(path,img,p,allItems());
     modify(()=>{state.data.targets.push(t);state.selected=t.id;state.point=-1;state.duplicating=null;state.placing=null;});
   }catch(e){status("Could not add object: "+e.message,"error");}
+}
+function makeDecoration(path,img,p,items,layer=$("newDecorationLayer").value){
+  const max=state.boot.config.default_sprite_size*1.5,d=G.fit(max,max,img.naturalWidth,img.naturalHeight);
+  const s=state.data.scene_size,base=path.split("/").at(-1).replace(/\.[^.]+$/,"");
+  const order=Math.max(-1,...items.filter(v=>isDecoration(v)&&v.layer===layer).map(v=>v.draw_order??0))+1;
+  return {id:Quality.uniqueId(items,"decor_"+base),position:G.position(p||{x:s.width/2,y:s.height/2},s),sprite:{path,width:G.round(d.width),height:G.round(d.height)},layer,opacity:1,draw_order:order};
+}
+async function addDecoration(path,p){
+  if(!state.data||state.mode!=="edit"||state.busy)return;
+  if(decorations().length>=DecorationModel.MAX_DECORATIONS){status("Maximum 80 decorations per level.","error");return;}
+  const data=state.data;
+  try{
+    const img=await requireImage(path);
+    if(data!==state.data||state.busy||state.mode!=="edit")return;
+    const d=makeDecoration(path,img,p,allItems());
+    modify(()=>{(data.decorations??=[]).push(d);state.selected=d.id;state.point=-1;state.hitEdit=false;state.polygon=null;state.placing=null;state.duplicating=null;},"Add decoration "+itemName(d));
+    openDecorationList();
+  }catch(e){status("Could not add decoration: "+e.message,"error");}
+}
+function openDecorationList(){
+  $("decorationsGroup").open=true;
+  for(const el of $("decorationInspector").querySelectorAll("details"))el.open=true;
+}
+function placeRandomDecorations(){
+  if(!state.data?.background||!decorationSelection.size||state.busy||state.mode!=="edit"||drag)return;
+  busy(async()=>{
+    const data=state.data,paths=[...decorationSelection],pending=[];
+    if(decorations().length+paths.length>DecorationModel.MAX_DECORATIONS)throw Error("Maximum 80 decorations per level.");
+    await Promise.all([...new Set([...paths,...decorations().map(d=>d.sprite.path)])].map(requireImage));
+    for(const path of paths)pending.push(makeDecoration(path,image(path),null,[...allItems(),...pending]));
+    const placed=EditorFeatures.randomPlacement(decorations().map(d=>DecorationModel.asPlacement({...d,sprite:{...d.sprite,...spriteSize(d)}})),pending.map(DecorationModel.asPlacement),data.scene_size,Quality,Math.random,spriteSize);
+    if(!placed)throw Error("Not enough space for the selected decorations; none added.");
+    const before=snapshot("Place "+placed.length+" random decorations");
+    for(const d of placed)delete d.hitbox;
+    (data.decorations??=[]).push(...placed);state.selected=placed.at(-1).id;state.hitEdit=false;state.polygon=null;state.placing=null;state.duplicating=null;state.point=-1;
+    decorationSelection.clear();$("decorationsGroup").open=true;groupOpen.set("inspector:decoration",true);record(before);status("Placed "+placed.length+" decorations. They may overlap targets; review visibility in Quality & statistics.","good");
+  });
+}
+function decorationMask(d){
+  const img=image(d.sprite.path),size=spriteSize(d);
+  if(!ready(img)||!size)return null;
+  if(!maskCache.has(img)){
+    const dims=G.fit(DecorationModel.MASK_EDGE,DecorationModel.MASK_EDGE,img.naturalWidth,img.naturalHeight),c=document.createElement("canvas");
+    c.width=Math.max(1,Math.round(dims.width));c.height=Math.max(1,Math.round(dims.height));
+    const cx=c.getContext("2d",{willReadFrequently:true});cx.drawImage(img,0,0,c.width,c.height);
+    maskCache.set(img,{data:cx.getImageData(0,0,c.width,c.height).data,w:c.width,h:c.height});
+  }
+  return {...maskCache.get(img),...size};
+}
+function foregroundRows(data){
+  const rows=[];
+  for(const d of DecorationModel.ordered(data,"foreground")){
+    if((d.opacity??1)<=0)continue;
+    const mask=decorationMask(d);if(!mask)return null;
+    rows.push({d,mask});
+  }
+  return rows;
+}
+function drawDecorations(data,layer,preview){
+  if(!preview&&!$("showDecorations").checked)return;
+  for(const d of DecorationModel.ordered(data,layer)){
+    const im=image(d.sprite.path),dim=spriteSize(d);if(!ready(im)||!dim)continue;
+    const c=G.center(d,data.scene_size);ctx.save();ctx.translate(c.x,c.y);ctx.rotate((d.rotation_degrees??0)*Math.PI/180);ctx.globalAlpha=d.opacity??1;
+    ctx.drawImage(im,-dim.width/2,-dim.height/2,dim.width,dim.height);ctx.restore();
+  }
+}
+function renderDecorations(){
+  const root=$("decorationsList");root.replaceChildren();if(!state.data)return;
+  $("decorationCount").textContent=decorations().length+" / "+DecorationModel.MAX_DECORATIONS;
+  for(const layer of ["foreground","background"]){
+    const list=DecorationModel.ordered(state.data,layer);root.append(node("h4","decoration-heading",layer==="foreground"?"Foreground":"Background"));
+    if(!list.length)root.append(node("p","help","None"));
+    for(const d of list){
+      const b=button("",()=>{selectTarget(d.id);openDecorationList();},"target-row"+(state.selected===d.id?" active":""));
+      const i=node("img");i.src=assetURL(d.sprite.path);i.alt="";b.append(i,node("span","",itemName(d)),node("small","",lockedDecorations.has(d.id)?"Locked":"Decoration"));b.disabled=state.mode==="preview"||state.busy;root.append(b);
+    }
+  }
+}
+function reorderDecoration(d,direction){
+  modify(()=>{const list=DecorationModel.ordered(state.data,d.layer??"foreground"),i=list.indexOf(d),j=i+direction;if(j<0||j>=list.length)return;[list[i],list[j]]=[list[j],list[i]];list.forEach((v,index)=>v.draw_order=index);},"Reorder decoration");
+}
+function deleteDecoration(){
+  const d=selectedDecoration();if(!d||lockedDecorations.has(d.id))return;
+  modify(()=>{state.data.decorations=decorations().filter(v=>v!==d);state.selected=null;},"Delete decoration "+itemName(d));
+}
+function renderDecorationInspector(){
+  const root=$("decorationInspector");clearGroup(root);const d=selectedDecoration();if(!d||state.mode==="preview")return;
+  const body=group(root,"inspector:decoration","Selected decoration"),grid=node("div","fields");body.append(grid,node("p","help",itemName(d)+" · Not a selectable game object"));
+  const locked=lockedDecorations.has(d.id);
+  const set=(key,v)=>modify(()=>d[key]=v,"Edit decoration "+itemName(d));
+  field(grid,"Layer",d.layer??"foreground",v=>modify(()=>{d.layer=v;d.draw_order=Math.max(-1,...decorations().filter(x=>x!==d&&x.layer===v).map(x=>x.draw_order??0))+1;},"Change decoration layer"),{options:["foreground","background"],wide:true,disabled:locked});
+  const c=G.center(d,state.data.scene_size);
+  for(const axis of ["x","y"])field(grid,axis.toUpperCase()+" (scene px)",G.round(c[axis]),v=>modify(()=>{const p=G.center(d,state.data.scene_size);p[axis]=v;d.position=G.position(p,state.data.scene_size);},"Move decoration"),{type:"number",min:0,max:state.data.scene_size[axis==="x"?"width":"height"],step:"any",disabled:locked});
+  for(const dim of ["width","height"])field(grid,"Sprite "+dim,d.sprite[dim]??spriteSize(d)[dim],v=>modify(()=>{const old=spriteSize(d),f=v/(d.sprite[dim]??old[dim]);d.sprite.width=G.round((d.sprite.width??old.width)*f);d.sprite.height=G.round((d.sprite.height??old.height)*f);},"Resize decoration"),{type:"number",min:.01,step:"any",disabled:locked});
+  field(grid,"Rotation (°)",d.rotation_degrees??0,rotateSelected,{type:"number",min:-180,max:180,step:"any",disabled:locked});
+  field(grid,"Opacity (%)",Math.round((d.opacity??1)*100),v=>set("opacity",v/100),{type:"number",min:0,max:100,step:"any",disabled:locked});
+  const buttons=node("div","buttons"),lock=button(locked?"Unlock":"Lock",()=>{if(locked)lockedDecorations.delete(d.id);else lockedDecorations.add(d.id);renderAll();});
+  const forward=button("Bring forward",()=>reorderDecoration(d,1)),back=button("Send backward",()=>reorderDecoration(d,-1)),dup=button("Duplicate",()=>{
+    if(decorations().length>=DecorationModel.MAX_DECORATIONS){status("Maximum 80 decorations per level.","error");return;}
+    const copy=G.clone(d),center=G.center(d,state.data.scene_size);copy.id=Quality.uniqueId(allItems(),d.id);copy.position=G.position({x:center.x+20,y:center.y+20},state.data.scene_size);
+    modify(()=>{decorations().push(copy);state.selected=copy.id;},"Duplicate decoration "+itemName(d));
+  }),del=button("Delete",deleteDecoration,"danger");
+  for(const b of [forward,back,dup,del])b.disabled=locked||state.busy;
+  buttons.append(lock,forward,back,dup,del);body.append(buttons);
+  body.append(node("p","help","Lock protects this decoration during this editor session. Uncheck Decorations above the canvas to work on covered targets."));
+}
+$("qualityPanel").addEventListener("toggle",()=>{if($("qualityPanel").open&&state.data)renderQuality();});
+function renderVisibility(root){
+  if(!$("qualityPanel").open||!decorations().some(d=>(d.layer??"foreground")==="foreground"))return;
+  root.append(node("h3","","Target visibility"));
+  const rows=foregroundRows(state.data);
+  if(rows===null){root.append(node("p","help","Loading decoration images…"));return;}
+  const raw=state.boot.config.quality?.min_visible_fraction,minimum=prefs.visibilityWarningPercent!==null?prefs.visibilityWarningPercent/100:Number.isFinite(raw)&&raw>=0&&raw<=1?raw:.3;
+  root.append(node("p","help","Estimated visible selectable artwork / hitbox area • warning below "+Math.round(minimum*100)+"% (not a visibility guarantee)."));
+  for(const t of state.data.targets){
+    const slots=[DecorationModel.original(t),...(t.placements||[])];
+    slots.forEach((slot,i)=>{
+      const targetMask=t.sprite?decorationMask(t):null;
+      const v=DecorationModel.visibility(t,slot,state.data.scene_size,rows,G,EditorFeatures,targetMask);
+      const b=button(t.name+(i?" · spot "+(i+1):"")+" · "+Math.round(v*100)+"% visible",()=>selectTarget(t.id),v<minimum?"quality-warning quality-issue":"quality-issue");
+      b.disabled=state.mode==="preview"||state.busy;root.append(b);
+    });
+  }
 }
 async function setBackground(path){
   if(!state.data||state.mode!=="edit"||state.busy)return;
@@ -175,8 +307,8 @@ async function setBackground(path){
     const img=await requireImage(path);
     if(data!==state.data||state.busy||state.mode!=="edit")return;
     const sameRatio=Math.abs(data.scene_size.width/data.scene_size.height-img.naturalWidth/img.naturalHeight)<=.001;
-    if(!sameRatio&&data.targets.length&&!confirm("Use the new background dimensions? Target centers remain normalized; sprite and hitbox sizes stay in native pixels."))return;
-    modify(()=>{data.background=path;if(!sameRatio||!data.targets.length)data.scene_size={width:img.naturalWidth,height:img.naturalHeight};});
+    if(!sameRatio&&allItems().length&&!confirm("Use the new background dimensions? Target centers remain normalized; sprite and hitbox sizes stay in native pixels."))return;
+    modify(()=>{data.background=path;if(!sameRatio||!allItems().length)data.scene_size={width:img.naturalWidth,height:img.naturalHeight};});
     requestFit();
   }catch(e){status(e.message,"error");}
 }
@@ -280,7 +412,7 @@ function renderInspector(){
   const root=$("targetInspector");clearGroup(root);const t=selected();if(!t||state.mode==="preview")return;
   const targetGroup=group(root,"inspector:target","Selected target"), grid=node("div","fields");targetGroup.append(grid);
   field(grid,"Target ID",t.id,v=>{
-    v=v.trim();if(!v||state.data.targets.some(o=>o!==t&&o.id===v)){status("Target ID must be nonempty and unique.","error");renderAll();return;}
+    v=v.trim();if(!v||allItems().some(o=>o!==t&&o.id===v)){status("Target ID must be nonempty and unique.","error");renderAll();return;}
     modify(()=>{t.id=v;state.selected=v;});
   },{wide:true});
   field(grid,"Name",t.name,v=>modify(()=>t.name=v),{wide:true});
@@ -359,6 +491,7 @@ function renderQuality(){
   const root=$("qualityContent");root.replaceChildren();
   if(!state.data){$("qualityCount").textContent="";return;}
   const data=state.data, q=Quality.analyze(data,state.boot.config.quality,spriteSize,true), edit=state.mode==="edit"&&!state.busy;
+  renderVisibility(root);
   const activeConflicts=data.randomization?.enabled?q.conflict.total:q.conflict.base;
   const activeOutside=q.off.filter(p=>!p.slot||data.randomization?.enabled).length;
   $("qualityCount").textContent=(activeConflicts+activeOutside+q.small+q.large)+" flags";
@@ -500,31 +633,32 @@ $("closeQuality").onclick=()=>{if(!state.busy)$("qualityDialog").close();};
 $("qualityDialog").addEventListener("cancel",e=>{if(state.busy)e.preventDefault();});
 $("copyQuality").onclick=async()=>{try{await navigator.clipboard.writeText(qualityText);status("Quality report copied.","good");$("copyQuality").textContent="Copied";}catch(e){status("Could not copy report: "+e.message,"error");}};
 function assetCard(path,kind){
-  const b=button("",()=>kind==="background"?setBackground(path):addObject(path),"asset");
+  const b=button("",()=>kind==="background"?setBackground(path):kind==="decoration"?addDecoration(path):addObject(path),"asset");
   b.title=path;b.disabled=state.mode==="preview"||state.busy;
   const img=node("img");img.src=assetURL(path);img.alt="";img.loading="lazy";img.draggable=false;
   b.append(img,node("span","",textName(path)));
-  if(kind==="object"){
-    b.draggable=!b.disabled;b.ondragstart=e=>{e.dataTransfer.setData("application/x-curious-eyes-object",path);e.dataTransfer.effectAllowed="copy";};
-    const card=node("div","object-asset"+(assetSelection.has(path)?" picked":""));
-    const label=node("label","asset-select"),tick=node("input");tick.type="checkbox";tick.checked=assetSelection.has(path);tick.disabled=b.disabled;
+  if(kind!=="background"){
+    const selection=kind==="decoration"?decorationSelection:assetSelection;
+    b.draggable=!b.disabled;b.ondragstart=e=>{e.dataTransfer.setData("application/x-curious-eyes-"+kind,path);e.dataTransfer.effectAllowed="copy";};
+    const card=node("div","object-asset"+(selection.has(path)?" picked":""));
+    const label=node("label","asset-select"),tick=node("input");tick.type="checkbox";tick.checked=selection.has(path);tick.disabled=b.disabled;
     tick.setAttribute("aria-label","Select "+textName(path)+" for random placement");
-    tick.onchange=()=>{if(tick.checked)assetSelection.add(path);else assetSelection.delete(path);card.classList.toggle("picked",tick.checked);refreshRandomTools();};
+    tick.onchange=()=>{if(tick.checked)selection.add(path);else selection.delete(path);card.classList.toggle("picked",tick.checked);refreshRandomTools();};
     label.append(tick,node("span","","Select"));card.append(b,label);return card;
   }
   return b;
 }
-function matchingObjects(){const query=$("search").value.trim().toLowerCase();return (state.boot?.assets.object||[]).filter(p=>p.toLowerCase().includes(query));}
+function matchingObjects(){const query=$("search").value.trim().toLowerCase();return (state.boot?.assets[state.tab]||[]).filter(p=>p.toLowerCase().includes(query));}
 function refreshRandomTools(){
-  $("randomTools").hidden=state.tab!=="object";
-  $("assetSelectionCount").textContent=assetSelection.size+" selected";
-  $("placeRandomly").disabled=!assetSelection.size||!state.data?.background||state.busy||state.mode!=="edit";
+  $("randomTools").hidden=state.tab==="background";$("decorationLayerControl").hidden=state.tab!=="decoration";
+  $("assetSelectionCount").textContent=activeSelection().size+" selected";
+  $("placeRandomly").disabled=!activeSelection().size||!state.data?.background||state.busy||state.mode!=="edit";
   $("placeRandomly").title=!state.data?.background?"Choose a background first":"Place selected objects at random clear positions";
   $("selectVisible").disabled=state.busy||state.mode!=="edit"||!matchingObjects().length;
-  $("clearAssetSelection").disabled=state.busy||state.mode!=="edit"||!assetSelection.size;
+  $("clearAssetSelection").disabled=state.busy||state.mode!=="edit"||!activeSelection().size;
 }
-$("selectVisible").onclick=()=>{matchingObjects().forEach(p=>assetSelection.add(p));renderAssets();};
-$("clearAssetSelection").onclick=()=>{assetSelection.clear();renderAssets();};
+$("selectVisible").onclick=()=>{matchingObjects().forEach(p=>activeSelection().add(p));renderAssets();};
+$("clearAssetSelection").onclick=()=>{activeSelection().clear();renderAssets();};
 $("placeRandomly").onclick=placeRandomly;
 function renderAssets(){
   if(!state.boot)return;
@@ -532,6 +666,7 @@ function renderAssets(){
   const query=$("search").value.trim().toLowerCase(), kind=state.tab;
   const tree=EditorModel.assetTree(state.boot.assets[kind].filter(p=>p.toLowerCase().includes(query)),state.boot.config[kind+"_directories"]);
   for(const p of assetSelection)if(!state.boot.assets.object.includes(p))assetSelection.delete(p);
+  for(const p of decorationSelection)if(!state.boot.assets.decoration.includes(p))decorationSelection.delete(p);
   refreshRandomTools();
   const folders=items=>items.slice().sort((a,b)=>EditorFeatures.compare(a.name,b.name,prefs.folderSort));
   const filesSorted=paths=>paths.slice().sort((a,b)=>EditorFeatures.compare(textName(a),textName(b),prefs.folderSort));
@@ -547,7 +682,7 @@ function renderAssets(){
   if(tree.files.length)files(group(root,prefix+"root-files","Root files",true,tree.files.length),tree.files);
   for(const child of folders(tree.children))branch(root,child,0);
   if(!tree.count)root.append(node("p","help","No matching assets."));
-  $("backgroundTab").classList.toggle("active",kind==="background");$("objectTab").classList.toggle("active",kind==="object");
+  $("backgroundTab").classList.toggle("active",kind==="background");$("objectTab").classList.toggle("active",kind==="object");$("decorationTab").classList.toggle("active",kind==="decoration");
 }
 function levelGroupKey(category){return category?"level:category:"+category.id:"level:unregistered";}
 function expandLevelGroup(category){
@@ -589,6 +724,7 @@ function openLevel(path){
   });
 }
 function refreshButtons(){
+  globalThis.GeneratorUI?.refresh();
   const has=!!state.data,preview=state.mode==="preview", b=state.busy;
   $("settingsTab").disabled=b||preview;
   for(const id of ["newLevel","refresh","bulkValidate","newCategory"])$(id).disabled=b||!state.boot;
@@ -604,12 +740,13 @@ function refreshButtons(){
   $("previewMode").disabled=!has||b;$("editMode").disabled=!has||b;
   $("previewMode").classList.toggle("active",preview);$("editMode").classList.toggle("active",!preview);
   $("resetPreview").hidden=!preview;$("shufflePreview").hidden=!preview||!state.data?.randomization?.enabled;$("shufflePreview").disabled=b;$("hitboxesLabel").hidden=preview;
-  const rotate=selected();$("rotationTools").hidden=!rotate||preview;
-  for(const id of ["rotateLeft","rotateRight","rotationAngle","resetRotation"])$(id).disabled=b||preview||!rotate;
+  $("decorationsLabel").hidden=preview;
+  const rotate=selectedItem();$("rotationTools").hidden=!rotate||preview;
+  for(const id of ["rotateLeft","rotateRight","rotationAngle","resetRotation"])$(id).disabled=b||preview||!rotate||lockedDecorations.has(rotate.id);
   $("rotationAngle").value=rotate?.rotation_degrees??0;refreshRandomTools();
   $("sceneName").textContent=state.data?.name||"Untitled level";$("dirty").textContent=dirty()?"Unsaved":state.path?"Saved":"";
 }
-function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderInspector();renderQuality();renderAssets();applyPanelOrder();draw();}
+function renderAll(){refreshButtons();renderLevelList();renderMetadata();renderTargets();renderDecorations();renderInspector();renderDecorationInspector();renderQuality();renderAssets();applyPanelOrder();draw();}
 function requestFit(){fitPending=true;draw();}
 function viewportSize(){return {w:canvas.clientWidth,h:canvas.clientHeight};}
 function fitScene(){
@@ -657,6 +794,7 @@ function draw(){
     ctx.fillStyle="#f5f2e7";ctx.fillRect(0,0,s.width,s.height);
     ctx.save();ctx.beginPath();ctx.rect(0,0,s.width,s.height);ctx.clip();
     const bg=image(data.background);if(ready(bg))ctx.drawImage(bg,0,0,s.width,s.height);
+    drawDecorations(data,"background",preview);
     for(const t of data.targets){
       if(preview&&state.found.has(t.id))continue;
       const c=G.center(t,s);ctx.save();ctx.translate(c.x,c.y);
@@ -671,6 +809,7 @@ function draw(){
       }
       ctx.restore();
     }
+    drawDecorations(data,"foreground",preview);
     if(!preview&&$("showOverlap").checked){
       const spots=Quality.entries(data,state.qualityAlternates,spriteSize), conflicts=Quality.conflicts(spots);
       const baseFlag=conflicts.baseFlagged;
@@ -684,6 +823,7 @@ function draw(){
         ctx.fillRect(r.left,r.top,r.width,r.height);ctx.strokeRect(r.left,r.top,r.width,r.height);ctx.setLineDash([]);
       }
     }
+    if(!preview)globalThis.GeneratorUI?.paint(ctx,s,view.scale);
     ctx.restore();
     const t=selected();
     if(!preview&&t){
@@ -705,21 +845,38 @@ function draw(){
       }
       ctx.restore();
     }
+    const dec=selectedDecoration();
+    if(!preview&&dec&&$("showDecorations").checked){
+      const c=G.center(dec,s),d=spriteSize(dec);ctx.save();ctx.translate(c.x,c.y);ctx.rotate((dec.rotation_degrees??0)*Math.PI/180);
+      ctx.strokeStyle="#ac6e2d";ctx.lineWidth=1.8/view.scale;ctx.setLineDash([5/view.scale,3/view.scale]);ctx.strokeRect(-d.width/2,-d.height/2,d.width,d.height);ctx.setLineDash([]);
+      if(!lockedDecorations.has(dec.id)){const r=5/view.scale;ctx.fillStyle="#fff";ctx.fillRect(d.width/2-r,d.height/2-r,r*2,r*2);ctx.strokeRect(d.width/2-r,d.height/2-r,r*2,r*2);}
+      ctx.restore();
+    }
     ctx.restore();
-    $("canvasNotice").hidden=!(state.polygon||preview||state.placing||state.duplicating);
-    $("canvasNotice").textContent=state.duplicating?"Click a clear spot for the duplicate • Escape cancels":state.placing?"Click a safe hiding spot • Cancel in inspector":state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
+    $("canvasNotice").hidden=!(state.polygon||preview||state.placing||state.duplicating||globalThis.GeneratorUI?.drawing());
+    $("canvasNotice").textContent=globalThis.GeneratorUI?.drawing()?"Drag a rectangle • Escape cancels":state.duplicating?"Click a clear spot for the duplicate • Escape cancels":state.placing?"Click a safe hiding spot • Cancel in inspector":state.polygon?"Click to add outline points • Finish in inspector":preview?"Preview · "+state.found.size+" of "+data.targets.length+" found":"";
   });
 }
 function local(e){const rect=canvas.getBoundingClientRect();return {x:e.clientX-rect.left,y:e.clientY-rect.top};}
 function withinViewport(screen){const {w,h}=viewportSize();return EditorModel.insideFrame(screen,EditorModel.viewportFrame(w,h,state.orientation));}
 function inside(p){const s=state.data.scene_size;return p.x>=0&&p.y>=0&&p.x<=s.width&&p.y<=s.height;}
+function decorationAt(p,layer){
+  if(!$("showDecorations").checked)return null;
+  for(const d of DecorationModel.ordered(state.data,layer).reverse()){
+    if(lockedDecorations.has(d.id))continue;
+    const mask=decorationMask(d);
+    if(mask&&DecorationModel.pixelAlpha(d,state.data.scene_size,p,mask,G,EditorFeatures)>.1)return d;
+  }
+  return null;
+}
 function visualHit(p){
+  const foreground=decorationAt(p,"foreground");if(foreground)return foreground;
   const s=state.data.scene_size;
   for(const t of state.data.targets.slice().reverse()){
     const c=G.center(t,s),r=EditorFeatures.localPoint(p,c,t.rotation_degrees),d=spriteSize(t);
     if((d&&Math.abs(r.x)<=d.width/2&&Math.abs(r.y)<=d.height/2)||G.contains(t.hitbox,r))return t;
   }
-  return null;
+  return decorationAt(p,"background");
 }
 canvas.addEventListener("pointerdown",e=>{
   if(!state.data||state.busy||drag)return;
@@ -727,9 +884,11 @@ canvas.addEventListener("pointerdown",e=>{
   const screen=local(e),p=G.inverse(screen,view),t=selected();
   if(e.button===1||space){e.preventDefault();canvas.setPointerCapture(e.pointerId);drag={type:"pan",screen,x:view.x,y:view.y};return;}
   if(e.button!==0||!withinViewport(screen))return;
+  if(globalThis.GeneratorUI?.pointerDown(e,p,screen))return;
   if(state.mode==="preview"){
     if(!inside(p))return;
-    const data=displayData(),hit=EditorModel.previewHit(data.targets,data.scene_size,p,state.found,G);
+    const data=displayData(),rows=foregroundRows(data);if(rows===null){status("Wait for decoration images to load.");return;}
+    const hit=DecorationModel.blocked(rows,data.scene_size,p,G,EditorFeatures)?null:EditorModel.previewHit(data.targets,data.scene_size,p,state.found,G);
     if(hit){state.found.add(hit.id);renderTargets();draw();status(state.found.size===data.targets.length?"Preview completed!":"Found "+hit.name,"good");}
     else status("Preview: no exact hit.");
     return;
@@ -743,15 +902,21 @@ canvas.addEventListener("pointerdown",e=>{
     const handle=handles(t).find(h=>Math.hypot(r.x-h.x,r.y-h.y)*view.scale<=12);
     if(handle){canvas.setPointerCapture(e.pointerId);drag={type:state.hitEdit?"shape":"resize",before:snapshot(state.hitEdit?"Adjust hitbox":"Resize target"),t,c,handle,original:G.clone(t),start:p};state.point=handle.index??-1;return;}
   }
+  const dec=selectedDecoration();
+  if(dec&&!lockedDecorations.has(dec.id)&&$("showDecorations").checked){
+    const c=G.center(dec,state.data.scene_size),r=EditorFeatures.localPoint(p,c,dec.rotation_degrees),d=spriteSize(dec);
+    if(Math.hypot(r.x-d.width/2,r.y-d.height/2)*view.scale<=12){canvas.setPointerCapture(e.pointerId);drag={type:"resize",before:snapshot("Resize decoration"),t:dec,c,original:G.clone(dec),start:p};return;}
+  }
   if(!inside(p))return;
   const target=visualHit(p);
   if(!target){selectTarget(null);return;}
-  if(state.selected!==target.id){state.selected=target.id;state.point=-1;state.hitEdit=false;renderAll();}
-  const c=G.center(target,state.data.scene_size);canvas.setPointerCapture(e.pointerId);drag={type:"move",before:snapshot("Move "+target.name),t:target,offset:{x:p.x-c.x,y:p.y-c.y}};
+  if(state.selected!==target.id){selectTarget(target.id);if(isDecoration(target))openDecorationList();}
+  const c=G.center(target,state.data.scene_size);canvas.setPointerCapture(e.pointerId);drag={type:"move",before:snapshot("Move "+itemName(target)),t:target,offset:{x:p.x-c.x,y:p.y-c.y}};
 });
 canvas.addEventListener("pointermove",e=>{
   if(!state.data)return;
   const screen=local(e),p=G.inverse(screen,view);$("coordinates").textContent=G.round(p.x,0)+", "+G.round(p.y,0)+" px";
+  if(globalThis.GeneratorUI?.pointerMove(e,p))return;
   if(!drag)return;
   if(drag.type==="pan"){view.x=drag.x+screen.x-drag.screen.x;view.y=drag.y+screen.y-drag.screen.y;draw();return;}
   const t=drag.t;
@@ -760,7 +925,7 @@ canvas.addEventListener("pointermove",e=>{
     const r=EditorFeatures.localPoint(p,drag.c,t.rotation_degrees);
     if(drag.type==="resize"){
       const start=Math.hypot(drag.start.x-drag.c.x,drag.start.y-drag.c.y),factor=Math.max(.02,Math.hypot(r.x,r.y)/Math.max(1,start));
-      t.hitbox=G.scaleHitbox(drag.original.hitbox,factor);
+      if(t.hitbox)t.hitbox=G.scaleHitbox(drag.original.hitbox,factor);
       if(t.sprite){const img=image(t.sprite.path);t.sprite.width=G.round((drag.original.sprite.width??img.naturalWidth)*factor);t.sprite.height=G.round((drag.original.sprite.height??img.naturalHeight)*factor);}
     }else{
       const hb=t.hitbox;
@@ -776,11 +941,11 @@ function endDrag(cancel=false){
   if(drag.before){if(cancel){state.data=drag.before.data;state.selected=drag.before.selected;}else record(drag.before);}
   drag=null;renderAll();
 }
-canvas.addEventListener("pointerup",()=>endDrag());canvas.addEventListener("pointercancel",()=>endDrag(true));
-canvas.addEventListener("lostpointercapture",()=>endDrag());
+canvas.addEventListener("pointerup",e=>{if(!globalThis.GeneratorUI?.pointerEnd(e,false))endDrag();});canvas.addEventListener("pointercancel",e=>{if(!globalThis.GeneratorUI?.pointerEnd(e,true))endDrag(true);});
+canvas.addEventListener("lostpointercapture",e=>{if(!globalThis.GeneratorUI?.pointerEnd(e,true))endDrag();});
 canvas.addEventListener("wheel",e=>{e.preventDefault();zoomAt(e.deltaY<0?1.12:1/1.12,local(e));},{passive:false});
 canvas.addEventListener("dragover",e=>{if(state.mode==="edit"){e.preventDefault();e.dataTransfer.dropEffect="copy";}});
-canvas.addEventListener("drop",e=>{e.preventDefault();const path=e.dataTransfer.getData("application/x-curious-eyes-object");if(state.boot.assets.object.includes(path)){const p=G.inverse(local(e),view);if(inside(p)&&withinViewport(local(e)))addObject(path,p);else status("Drop inside the scene.");}});
+canvas.addEventListener("drop",e=>{e.preventDefault();if(globalThis.GeneratorUI?.drawing())return;const decoration=e.dataTransfer.getData("application/x-curious-eyes-decoration"),path=decoration||e.dataTransfer.getData("application/x-curious-eyes-object"),kind=decoration?"decoration":"object";if(state.boot.assets[kind].includes(path)){const p=G.inverse(local(e),view);if(inside(p)&&withinViewport(local(e)))(decoration?addDecoration:addObject)(path,p);else status("Drop inside the scene.");}});
 new ResizeObserver(()=>requestFit()).observe($("stage"));
 function mode(value,shuffle=false){
   if(value==="preview"&&state.data?.randomization?.enabled){
@@ -796,20 +961,20 @@ function mode(value,shuffle=false){
 $("editMode").onclick=()=>mode("edit");$("previewMode").onclick=()=>mode("preview");
 $("shufflePreview").onclick=()=>mode("preview",true);
 $("resetPreview").onclick=()=>{state.found.clear();renderAll();status("Preview reset.");};
-$("showHitboxes").onchange=draw;$("showOverlap").onchange=draw;$("fit").onclick=requestFit;
+$("showDecorations").onchange=draw;$("showHitboxes").onchange=draw;$("showOverlap").onchange=draw;$("fit").onclick=requestFit;
 $("orientation").onchange=()=>{
   if(drag)endDrag(true);
   state.orientation=EditorModel.orientation($("orientation").value);
   requestFit();
   status(state.orientation==="scene"?"Full editor scene view.":state.orientation==="portrait"?"Portrait viewport (9:16). Level dimensions unchanged.":"Landscape viewport (16:9). Level dimensions unchanged.");
 };
-$("rotateLeft").onclick=()=>rotateSelected((selected()?.rotation_degrees??0)-15);
-$("rotateRight").onclick=()=>rotateSelected((selected()?.rotation_degrees??0)+15);
+$("rotateLeft").onclick=()=>rotateSelected((selectedItem()?.rotation_degrees??0)-15);
+$("rotateRight").onclick=()=>rotateSelected((selectedItem()?.rotation_degrees??0)+15);
 $("resetRotation").onclick=()=>rotateSelected(0);
 $("rotationAngle").onchange=()=>{const v=Number($("rotationAngle").value);if($("rotationAngle").value!==""&&Number.isFinite(v)&&v>=-180&&v<=180)rotateSelected(v);else{status("Enter an angle between -180 and 180 degrees.","error");refreshButtons();}};
 $("zoomIn").onclick=()=>zoomAt(1.25,{x:canvas.clientWidth/2,y:canvas.clientHeight/2});
 $("zoomOut").onclick=()=>zoomAt(.8,{x:canvas.clientWidth/2,y:canvas.clientHeight/2});
-$("backgroundTab").onclick=()=>{state.tab="background";renderAssets();};$("objectTab").onclick=()=>{state.tab="object";renderAssets();};
+$("backgroundTab").onclick=()=>{state.tab="background";renderAssets();};$("objectTab").onclick=()=>{state.tab="object";renderAssets();};$("decorationTab").onclick=()=>{state.tab="decoration";renderAssets();};
 $("search").oninput=renderAssets;
 $("newLevel").onclick=()=>{if(confirmLeave()){newLevel();renderLevelList();}};
 $("duplicateLevel").onclick=()=>{if(!dirty()||confirm("Duplicate current changes as a new level? The current file will not be saved.")){duplicateLevel();renderLevelList();}};
@@ -825,7 +990,7 @@ $("save").onclick=()=>busy(async()=>{
   if(existing<0)state.boot.levels.push(summary);else state.boot.levels[existing]=summary;
   expandLevelGroup(registeredCategory());renderLevelList();renderAll();report(result,"Saved "+result.path);
 });
-$("refresh").onclick=()=>busy(async()=>{state.boot=await api("/api/bootstrap");images.clear();syncCategory();renderLevelList();renderAll();status("Assets and registry refreshed.","good");});
+$("refresh").onclick=()=>busy(async()=>{state.boot=await api("/api/bootstrap");images.clear();maskCache.clear();syncCategory();renderLevelList();renderAll();status("Assets and registry refreshed.","good");});
 $("register").onclick=()=>{
   if(state.busy||dirty()||!state.path||state.mode!=="edit")return;
   if(registeredCategory()){openMoveDialog();return;}
@@ -955,6 +1120,8 @@ function drawPreferences(){
   }
   field(box,"Category display order",draftPrefs.categorySort,v=>draftPrefs.categorySort=v,{options:[{value:"registry",label:"Registry order"},{value:"asc",label:"Name A–Z"},{value:"desc",label:"Name Z–A"}]});
   field(box,"Asset folders and images",draftPrefs.folderSort,v=>draftPrefs.folderSort=v,{options:[{value:"asc",label:"Name A–Z"},{value:"desc",label:"Name Z–A"}]});
+  field(box,"Visibility warning (%) — blank uses configured default",draftPrefs.visibilityWarningPercent,v=>draftPrefs.visibilityWarningPercent=v,{type:"number",min:0,max:100,step:"any",optional:true});
+  box.append(button("Reset sidebar widths & show both",()=>{sidebarPrefs=DecorationModel.sidebars();saveSidebars();applySidebars();}));
   root.append(box);
 }
 function viewTab(settings){
@@ -963,7 +1130,7 @@ function viewTab(settings){
   $("editorView").hidden=settings;$("settingsView").hidden=!settings;
   document.body.classList.toggle("settings-active",settings);
   for(const [id,active] of [["editorTab",!settings],["settingsTab",settings]]){$(id).classList.toggle("active",active);$(id).setAttribute("aria-pressed",String(active));}
-  if(!settings)requestFit();
+  if(!settings){applySidebars();requestFit();}
 }
 $("editorTab").onclick=()=>viewTab(false);$("settingsTab").onclick=()=>viewTab(true);
 $("cancelSettings").onclick=()=>viewTab(false);
@@ -992,20 +1159,58 @@ $("confirmCategory").onclick=()=>busy(async()=>{
   }catch(e){$("categoryStatus").textContent=e.message;throw e;}
   finally{$("confirmCategory").disabled=$("cancelCategory").disabled=false;}
 });
-window.addEventListener("beforeunload",e=>{if(dirty()){e.preventDefault();e.returnValue="";}});
+// Sidebar layout preferences are separate from gameplay and disclosure settings.
+const SIDEBAR_KEY="curious-eyes.editor.sidebars.v1";
+let sidebarPrefs=DecorationModel.sidebars();
+try{sidebarPrefs=DecorationModel.sidebars(JSON.parse(localStorage.getItem(SIDEBAR_KEY)));}catch{}
+function saveSidebars(){try{localStorage.setItem(SIDEBAR_KEY,JSON.stringify(sidebarPrefs));}catch{}}
+function applySidebars(){
+  const main=$("editorView"),width=main.clientWidth||window.innerWidth;
+  const active=Number(!sidebarPrefs.libraryCollapsed)+Number(!sidebarPrefs.inspectorCollapsed);
+  const max=Math.max(180,Math.floor((width-290-7*active)/Math.max(1,active)));
+  main.style.setProperty("--left-pane",Math.min(sidebarPrefs.libraryWidth,max)+"px");
+  main.style.setProperty("--right-pane",Math.min(sidebarPrefs.inspectorWidth,max)+"px");
+  for(const [side,id] of [["library","toggleLibrary"],["inspector","toggleInspector"]]){
+    const collapsed=sidebarPrefs[side+"Collapsed"];
+    main.classList.toggle(side+"-collapsed",collapsed);
+    $(id).textContent=(collapsed?"Show ":"Hide ")+(side==="library"?"library":"inspector");
+    $(id).setAttribute("aria-expanded",String(!collapsed));
+  }
+}
+function toggleSidebar(side){sidebarPrefs[side+"Collapsed"]=!sidebarPrefs[side+"Collapsed"];applySidebars();saveSidebars();}
+$("toggleLibrary").onclick=()=>toggleSidebar("library");
+$("toggleInspector").onclick=()=>toggleSidebar("inspector");
+for(const [side,id] of [["library","librarySplitter"],["inspector","inspectorSplitter"]]){
+  const splitter=$(id),key=side+"Width";let resizing=null;
+  const setWidth=w=>{sidebarPrefs=DecorationModel.sidebars({...sidebarPrefs,[key]:w});applySidebars();};
+  splitter.addEventListener("pointerdown",e=>{
+    if(e.button!==0)return;e.preventDefault();
+    resizing={x:e.clientX,width:$(side==="library"?"libraryPane":"inspectorPane").getBoundingClientRect().width};
+    splitter.setPointerCapture(e.pointerId);document.body.classList.add("sidebar-dragging");
+  });
+  splitter.addEventListener("pointermove",e=>{if(resizing)setWidth(resizing.width+(e.clientX-resizing.x)*(side==="library"?1:-1));});
+  const finish=()=>{if(!resizing)return;resizing=null;document.body.classList.remove("sidebar-dragging");saveSidebars();};
+  splitter.addEventListener("pointerup",finish);splitter.addEventListener("pointercancel",finish);splitter.addEventListener("lostpointercapture",finish);
+  splitter.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();e.stopPropagation();const delta=(e.key==="ArrowRight"?1:-1)*(side==="library"?1:-1)*20;setWidth(sidebarPrefs[key]+delta);saveSidebars();});
+  splitter.addEventListener("dblclick",()=>{setWidth(side==="library"?260:315);saveSidebars();});
+}
+window.addEventListener("resize",applySidebars);applySidebars();
+window.addEventListener("beforeunload",e=>{if(dirty()||globalThis.GeneratorUI?.zoneDirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&globalThis.GeneratorUI?.cancelDrawing()){e.preventDefault();return;}
+  if($("generatorDialog").open||$("zonesDialog").open)return;
   if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open||$("qualityDialog").open||$("categoryDialog").open||!$("settingsView").hidden)return;
   if(e.code==="Space"&&document.activeElement?.tagName!=="BUTTON"){e.preventDefault();space=true;}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="z"){e.preventDefault();history(e.shiftKey?"redo":"undo",e.shiftKey?"undo":"redo");}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="y"){e.preventDefault();history("redo","undo");}
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==="d"&&selected()){e.preventDefault();beginDuplicate();}
   if(e.key==="Escape"){if(drag)endDrag(true);else if(state.polygon||state.placing||state.duplicating){state.polygon=null;state.placing=null;state.duplicating=null;renderAll();status("Placement/edit cancelled.");}}
-  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&document.activeElement===canvas&&selected()&&state.mode==="edit"&&!state.placing&&!state.duplicating&&!state.polygon&&!state.busy){
-    e.preventDefault();const t=selected(),p=G.center(t,state.data.scene_size),step=e.shiftKey?10:1;
+  if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&document.activeElement===canvas&&selectedItem()&&!lockedDecorations.has(selectedItem().id)&&state.mode==="edit"&&!state.placing&&!state.duplicating&&!state.polygon&&!state.busy){
+    e.preventDefault();const t=selectedItem(),p=G.center(t,state.data.scene_size),step=e.shiftKey?10:1;
     if(e.key==="ArrowUp")p.y-=step;if(e.key==="ArrowDown")p.y+=step;if(e.key==="ArrowLeft")p.x-=step;if(e.key==="ArrowRight")p.x+=step;
-    modify(()=>t.position=G.position(p,state.data.scene_size),"Nudge "+t.name);
+    modify(()=>t.position=G.position(p,state.data.scene_size),"Nudge "+itemName(t));
   }
-  if(e.key==="Delete"||e.key==="Backspace"){if(state.mode==="edit"){e.preventDefault();const t=selected();if(state.hitEdit&&t?.hitbox.type==="polygon"&&state.point>=0){if(t.hitbox.points.length>3)modify(()=>{t.hitbox.points.splice(state.point,1);state.point=-1;});}else deleteTarget();}}
+  if(e.key==="Delete"||e.key==="Backspace"){if(state.mode==="edit"){e.preventDefault();const t=selected();if(state.hitEdit&&t?.hitbox.type==="polygon"&&state.point>=0){if(t.hitbox.points.length>3)modify(()=>{t.hitbox.points.splice(state.point,1);state.point=-1;});}else if(selectedDecoration())deleteDecoration();else deleteTarget();}}
 });
 window.addEventListener("keyup",e=>{if(e.code==="Space")space=false;});window.addEventListener("blur",()=>space=false);
 busy(async()=>{

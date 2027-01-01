@@ -22,6 +22,11 @@ var maximum_touch_padding: float = 24.0
 var play_area: Control
 var target_layer: Node2D
 
+const DECORATIONS = preload("res://scripts/core/decoration_layout.gd")
+var occlusion_scene: Node2D
+var foreground_masks: Array = []
+var visibility_samples: Dictionary = {}
+
 const CONFIG = preload("res://resources/game_config.tres")
 
 var zoom_controller: RefCounted
@@ -46,6 +51,33 @@ func configure(area: Control, layer: Node2D, zoom: RefCounted = null) -> void:
 	target_layer = layer
 	zoom_controller = zoom
 	cancel_gesture()
+
+
+func configure_occlusion(scene: Node2D, masks: Array, samples: Dictionary) -> void:
+	occlusion_scene = scene
+	foreground_masks = masks
+	visibility_samples = samples
+
+
+func is_occluded(viewport_position: Vector2) -> bool:
+	if foreground_masks.is_empty() or not is_instance_valid(occlusion_scene):
+		return false
+	return DECORATIONS.blocked(foreground_masks, occlusion_scene.get_global_transform_with_canvas().affine_inverse() * viewport_position)
+
+
+func visible_screen_points(target: Node2D) -> PackedVector2Array:
+	var row: Dictionary = visibility_samples.get(str(target.object_id), {})
+	if not row.get("affected", false) or not is_instance_valid(occlusion_scene):
+		return PackedVector2Array()
+	var transform := get_viewport().get_final_transform() * occlusion_scene.get_global_transform_with_canvas()
+	return _map_points(row["points"], transform)
+
+
+func _map_points(points: PackedVector2Array, transform: Transform2D) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for p in points:
+		result.append(transform * p)
+	return result
 
 
 func is_gesture_active() -> bool:
@@ -253,6 +285,8 @@ func _is_eligible_target(target: Node) -> bool:
 func _find_exact_target(
 	tap_position: Vector2
 ) -> Node2D:
+	if is_occluded(tap_position):
+		return null
 	var selected_target: Node2D = null
 	var nearest_distance: float = INF
 
@@ -281,6 +315,8 @@ func _find_exact_target(
 func _find_adaptive_target(
 	tap_position: Vector2
 ) -> Node2D:
+	if is_occluded(tap_position):
+		return null
 	var selected_target: Node2D = null
 	var nearest_distance: float = INF
 
@@ -325,6 +361,17 @@ func _find_adaptive_target(
 
 		if distance > padding:
 			continue
+		var sampled: Dictionary = visibility_samples.get(str(target.object_id), {})
+		if sampled.get("affected", false):
+			# An adaptive hit must be near a visible portion, not a concealed
+			# edge. No GPU/image reads occur per target here.
+			var points := visible_screen_points(target)
+			var visible_distance := INF
+			for p in points:
+				visible_distance = minf(visible_distance, screen_position.distance_to(p))
+			if visible_distance > padding:
+				continue
+			distance = visible_distance
 
 		if distance < nearest_distance:
 			nearest_distance = distance

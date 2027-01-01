@@ -245,7 +245,7 @@ def audit(root):
                 row["advisories"] = []
                 if kind == "backgrounds" and max(w, h) > 2560:
                     row["advisories"].append("Large background: review zoom quality vs memory")
-                if kind == "objects" and max(w, h) > 768:
+                if kind in {"objects", "decorations"} and max(w, h) > 768:
                     row["advisories"].append("Large object: inspect authored dimensions before reducing")
                 groups[kind] += 1
         except (OSError, ValueError) as exc:
@@ -337,7 +337,7 @@ def prune_candidates(root):
     paths = raster_assets(root)
     refs = reference_set(root, paths)
     unused = {rel(root, p) for p in paths
-              if rel(root, p).startswith(("assets/backgrounds/", "assets/objects/"))
+              if rel(root, p).startswith(("assets/backgrounds/", "assets/objects/", "assets/decorations/"))
               and rel(root, p) not in refs}
     # Generated thumbnails corresponding to an unused source can go too,
     # unless something actually refers to the thumbnail directly.

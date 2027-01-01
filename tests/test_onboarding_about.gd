@@ -77,6 +77,12 @@ func _run() -> void:
 	settings.reload_settings()
 	progress.reload_progress()
 	var revision := clampi(int(CONFIG.tutorial_revision), 1, 1000)
+	check(str(CONTENT.practice_level["background"]).begins_with("res://assets/tutorial/"), "Practice background lives outside level library")
+	var isolated := true
+	for target in CONTENT.practice_level["targets"]:
+		isolated = isolated and str(target["sprite"]["path"]).begins_with("res://assets/tutorial/") and ResourceLoader.exists(target["sprite"]["path"])
+	check(isolated, "All practice sprites live outside level library")
+	check(ResourceLoader.exists(CONTENT.practice_level["background"]), "Dedicated practice background imported")
 	check(not settings.has_seen_tutorial(revision), "New installation has not seen the tutorial")
 	check(nav.is_screen_registered("tutorial") and nav.is_screen_registered("about"), "New scenes registered")
 	await open_home()
@@ -262,5 +268,5 @@ func _finish() -> void:
 	print("Passed: ", passed)
 	print("Failed: ", failed)
 	print("Total: ", passed + failed)
-	print("Expected: 62")
-	quit(0 if failed == 0 and passed == 62 else 1)
+	print("Expected: 65")
+	quit(0 if failed == 0 and passed == 65 else 1)

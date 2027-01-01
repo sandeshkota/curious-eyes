@@ -67,6 +67,68 @@ class EditorTests(unittest.TestCase):
             with self.assertRaises(Problem): self.project.level_path(path)
         self.data["id"] = "../illegal"
         with self.assertRaises(Problem): self.save()
+    def test_decoration_assets_reuse_objects_and_allow_dedicated_folder(self):
+        folder = self.root / "assets/decorations"
+        folder.mkdir()
+        (folder / "plant.png").write_bytes(b"fixture")
+        assets = self.project.assets()
+        self.assertIn("res://assets/decorations/plant.png", assets["decoration"])
+        self.assertIn("res://assets/objects/test.png", assets["decoration"])
+        self.assertNotIn("res://assets/decorations/plant.png", assets["object"])
+        self.data["decorations"] = [{"id": "prop", "sprite": {"path": "res://assets/decorations/plant.png"}, "position": {"x": .5, "y": .5}}]
+        result = self.save()
+        self.assertEqual(self.project.read(result["path"])["data"]["decorations"], self.data["decorations"])
+        self.data["decorations"][0]["sprite"]["path"] = "res://project.godot"
+        with self.assertRaises(Problem):
+            self.project.verify_level_paths(self.data)
+
+    def test_reusable_zones_are_versioned_and_isolated_by_background(self):
+        bg = "res://assets/backgrounds/test.png"
+        other = "res://assets/backgrounds/other.png"
+        (self.root / "assets/backgrounds/other.png").write_bytes(b"fixture")
+        original = self.project.read_zones(bg)
+        self.assertEqual(original["zones"], [])
+        zone = {"id": "shelf", "name": "Shelf", "kind": "target", "filters": "book,apple",
+                "x": .1, "y": .2, "width": .6, "height": .3}
+        stored = self.project.save_zones({"background": bg, "zones": [zone], "version": original["version"]})
+        self.assertEqual(self.project.read_zones(bg), stored)
+        self.assertEqual(self.project.read_zones(other)["zones"], [])
+        with self.assertRaises(Problem) as ex:
+            self.project.save_zones({"background": bg, "zones": [], "version": original["version"]})
+        self.assertEqual(ex.exception.status, 409)
+        cleared = self.project.save_zones({"background": bg, "zones": [], "version": stored["version"]})
+        self.assertEqual(cleared["zones"], [])
+        self.assertTrue(list(self.project.backups.rglob("*.bak")))
+        self.assertEqual(self.project.list_levels(), [])
+        self.assertEqual(self.project.registry_data()["data"], self.registry)
+
+    def test_zone_validation_does_not_write_invalid_data(self):
+        bg = "res://assets/backgrounds/test.png"
+        version = self.project.read_zones(bg)["version"]
+        zone = {"id": "one", "name": "One", "kind": "any", "filters": "",
+                "x": .1, "y": .2, "width": .6, "height": .3}
+        for value in ([{**zone, "x": True}], [{**zone, "width": 1}], [{**zone, "height": 0}],
+                      [{**zone, "kind": "unknown"}], [{**zone, "filters": ["bad"]}], [zone, zone], "bad"):
+            with self.subTest(value=value), self.assertRaises(Problem):
+                self.project.save_zones({"background": bg, "version": version, "zones": value})
+        self.assertFalse(self.project.zones_file.exists())
+        with self.assertRaises(Problem):
+            self.project.read_zones("res://assets/objects/test.png")
+
+    def test_tutorial_assets_are_excluded_even_with_broad_asset_roots(self):
+        p = self.root / "assets/tutorial"
+        p.mkdir()
+        (p / "practice.png").write_bytes(b"fixture")
+        config = dict(self.project.config)
+        config.update(background_directories=["assets"], object_directories=["assets"])
+        project = Project(self.root, config=config, validator=lambda *args: [])
+        for kind, paths in project.assets().items():
+            self.assertFalse(any("/tutorial/" in v for v in paths), kind)
+            with self.assertRaises(Problem):
+                project.asset_path("res://assets/tutorial/practice.png", kind)
+        with self.assertRaises(Problem):
+            project.asset_path("res://assets/tutorial/practice.png")
+
     def test_asset_paths(self):
         self.assertEqual(len(self.project.assets()["object"]), 1)
         with self.assertRaises(Problem): self.project.asset_path("res://project.godot")
@@ -240,6 +302,17 @@ class EditorTests(unittest.TestCase):
         url = "http://127.0.0.1:" + str(srv.server_port)
         with urlopen(url+"/api/bootstrap") as res:
             self.assertEqual(json.load(res)["assets"]["object"], ["res://assets/objects/test.png"])
+        from urllib.parse import quote
+        bg = "res://assets/backgrounds/test.png"
+        with urlopen(url+"/api/zones?background="+quote(bg, safe="")) as res:
+            snapshot = json.load(res)
+            self.assertEqual(snapshot["zones"], [])
+        zone = {"id": "zone", "name": "Zone", "kind": "any", "filters": "", "x": 0, "y": 0, "width": .5, "height": .5}
+        with urlopen(Request(url+"/api/zones", data=encode({"background": bg, "version": snapshot["version"], "zones": [zone]}), headers={"Content-Type":"application/json"}), timeout=5) as res:
+            self.assertEqual(json.load(res)["zones"], [zone])
+        for script in ["level_generator.js", "generator_ui.js"]:
+            with urlopen(url+"/"+script) as res:
+                self.assertEqual(res.status, 200)
         with urlopen(Request(url+"/api/save", data=encode({"data":self.data}), headers={"Content-Type":"application/json"}), timeout=5) as res:
             self.assertTrue(json.load(res)["ok"])
         saved = self.project.read("res://levels/level_test.json")

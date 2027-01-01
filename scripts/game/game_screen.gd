@@ -17,6 +17,9 @@ const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
+const DECORATIONS = preload("res://scripts/core/decoration_layout.gd")
+var decoration_background: Node2D
+var decoration_foreground: Node2D
 var _source_level: Dictionary = {}
 var session_layout: Dictionary = {}
 var session_mode: String = "original"
@@ -92,6 +95,14 @@ func _ready() -> void:
 	slot.item_rect_changed.connect(_align_back_button)
 	_align_back_button.call_deferred()
 	scene_zoom.configure(play_area, scene_content)
+	decoration_background = Node2D.new()
+	decoration_background.name = "BackgroundDecorations"
+	scene_content.add_child(decoration_background)
+	scene_content.move_child(decoration_background, target_layer.get_index())
+	decoration_foreground = Node2D.new()
+	decoration_foreground.name = "ForegroundDecorations"
+	scene_content.add_child(decoration_foreground)
+	hint_controller.occlusion_input = target_input_controller
 	_configure_zoom_controls()
 	_build_break_reminder()
 	_configure_hint_button()
@@ -241,6 +252,7 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> boo
 	for target_data in targets:
 		create_target(target_data)
 
+	_load_decorations()
 	# Fit the scene into the available play area.
 
 	_fit_scene()
@@ -266,6 +278,29 @@ func _apply_level_in_batch(new_level: Dictionary, saved: Dictionary = {}) -> boo
 	#print("Found objects: ", found_objects.size())
 
 	return true
+
+
+func _load_decorations() -> void:
+	var layers := DECORATIONS.build(current_level)
+	for row in layers["background"]:
+		decoration_background.add_child(DECORATIONS.create_sprite(row))
+	for row in layers["foreground"]:
+		decoration_foreground.add_child(DECORATIONS.create_sprite(row))
+	var samples := {}
+	var target_cache := {}
+	if not layers["foreground"].is_empty():
+		for t in current_level["targets"]:
+			samples[t["id"]] = DECORATIONS.visibility(t, DECORATIONS.runtime_slot(t), scene_size, layers["foreground"], target_cache)
+	target_input_controller.configure_occlusion(scene_content, layers["foreground"], samples)
+
+
+func _clear_decorations() -> void:
+	target_input_controller.configure_occlusion(null, [], {})
+	for layer in [decoration_background, decoration_foreground]:
+		if is_instance_valid(layer):
+			for child in layer.get_children():
+				layer.remove_child(child)
+				child.queue_free()
 
 
 func create_target(data: Dictionary) -> void:
@@ -601,6 +636,7 @@ func _unload_level() -> void:
 	# Remove level-specific nodes.
 
 	_clear_target_objects()
+	_clear_decorations()
 	_clear_background()
 
 	# Clear target tray.

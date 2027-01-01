@@ -195,6 +195,8 @@ static func _is_non_empty_string(value: Variant) -> bool:
 # INDIVIDUAL LEVEL VALIDATION
 # --------------------------------------------------
 
+const DECORATIONS = preload("res://scripts/core/decoration_layout.gd")
+
 static func validate_level(
 	data: Variant,
 	expected_level_id: String = ""
@@ -287,14 +289,57 @@ static func validate_level(
 	else:
 		_validate_targets(targets, errors)
 
+	_validate_decorations(data.get("decorations", []), targets, errors)
+
 	if errors.is_empty():
 		for target in targets:
 			if target.has("_placement_scale") or target.has("_placement_rotation"):
 				errors.append("Reserved runtime placement properties are not allowed in authored levels")
 		errors.append_array(REPLAY.validate(data))
+		if errors.is_empty():
+			errors.append_array(DECORATIONS.validate_visibility(data))
 	return errors
 
 	return errors
+
+
+# Decorations have artwork only, no hitbox, progress, or alternative slots.
+static func _validate_decorations(value: Variant, targets: Variant, errors: PackedStringArray) -> void:
+	if not value is Array or value.size() > DECORATIONS.MAX_DECORATIONS:
+		errors.append("Decorations must be an array of at most " + str(DECORATIONS.MAX_DECORATIONS) + " images")
+		return
+	var ids := {}
+	if targets is Array:
+		for t in targets:
+			if t is Dictionary and t.get("id") is String:
+				ids[t["id"]] = true
+	for i in value.size():
+		var d = value[i]
+		var context := "decorations[" + str(i) + "]"
+		if not d is Dictionary:
+			errors.append(context + ": Must be a dictionary")
+			continue
+		var id = d.get("id")
+		if not _is_non_empty_string(id):
+			errors.append(context + ": Invalid decoration ID")
+		elif ids.has(id):
+			errors.append(context + ": Duplicate scene object ID")
+		else:
+			ids[id] = true
+		_validate_target_position(d.get("position"), context, errors)
+		_validate_target_sprite(d.get("sprite"), context, errors)
+		if not d.get("layer", "foreground") is String or d.get("layer", "foreground") not in ["foreground", "background"]:
+			errors.append(context + ": Invalid decoration layer")
+		if not DECORATIONS.number(d.get("rotation_degrees", 0), -180, 180):
+			errors.append(context + ": Invalid decoration rotation")
+		if not DECORATIONS.number(d.get("opacity", 1), 0, 1):
+			errors.append(context + ": Invalid decoration opacity")
+		var order = d.get("draw_order", 0)
+		if not DECORATIONS.number(order, -10000, 10000) or floor(float(order)) != float(order):
+			errors.append(context + ": Invalid decoration draw order")
+		for field in ["hitbox", "placements", "_placement_scale", "_placement_rotation"]:
+			if d.has(field):
+				errors.append(context + ": Decorations cannot contain " + field)
 
 
 # --------------------------------------------------

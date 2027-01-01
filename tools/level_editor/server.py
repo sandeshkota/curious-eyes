@@ -5,6 +5,7 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import mimetypes
 import os
 from pathlib import Path
@@ -24,7 +25,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 MARKER = "CE_EDITOR_VALIDATION "
 MAX_BODY = 4 * 1024 * 1024
-STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/style.css": "style.css"}
+STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/decoration_model.js": "decoration_model.js", "/level_generator.js": "level_generator.js", "/generator_ui.js": "generator_ui.js", "/style.css": "style.css"}
 
 
 class Problem(Exception):
@@ -95,12 +96,21 @@ class Project:
         self.backups = contained(self.root, ".godot/level_editor/backups")
         self.bin = contained(self.root, "tools/level_editor/bin")
         self.retired = contained(self.root, "tools/level_editor/retired_level_ids.json")
-        self.config = config if config is not None else parse((EDITOR / "editor_config.json").read_bytes())
+        self.zones_file = contained(self.root, "tools/level_editor/placement_zones.json")
+        self.tutorial_assets = contained(self.root, "assets/tutorial")
+        self.config = copy.deepcopy(config if config is not None else parse((EDITOR / "editor_config.json").read_bytes()))
         self.validator = validator or self.godot_validate
         self._profile_cache = None
         self.lock = threading.RLock()
         self.asset_dirs = {}
-        for kind in ("background", "object"):
+        additional = self.config.get("decoration_directories", ["assets/decorations"])
+        if not isinstance(additional, list) or not all(isinstance(d, str) for d in additional):
+            raise Problem("Invalid decoration_directories in editor_config.json")
+        objects = self.config.get("object_directories")
+        if not isinstance(objects, list) or not all(isinstance(d, str) for d in objects):
+            raise Problem("Invalid object_directories in editor_config.json")
+        self.config["decoration_directories"] = list(dict.fromkeys([*objects, *additional]))
+        for kind in ("background", "object", "decoration"):
             dirs = self.config[kind + "_directories"]
             if not isinstance(dirs, list) or not dirs:
                 raise Problem("Invalid asset directories in editor_config.json")
@@ -134,7 +144,7 @@ class Project:
             raise Problem("Asset must be a res:// path")
         path = contained(self.root, value[6:])
         dirs = self.asset_dirs[kind] if kind else sum(self.asset_dirs.values(), [])
-        if not any(path.is_relative_to(d) for d in dirs) or path.suffix.lower() not in IMAGE_EXTENSIONS or not path.is_file():
+        if path.is_relative_to(self.tutorial_assets) or not any(path.is_relative_to(d) for d in dirs) or path.suffix.lower() not in IMAGE_EXTENSIONS or not path.is_file():
             raise Problem("Asset not found in permitted asset folders: " + value, 404)
         return path
 
@@ -144,10 +154,73 @@ class Project:
             entries = set()
             for d in dirs:
                 for p in d.rglob("*"):
-                    if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS and p.resolve().is_relative_to(d):
+                    if p.is_file() and p.suffix.lower() in IMAGE_EXTENSIONS and p.resolve().is_relative_to(d) and not p.resolve().is_relative_to(self.tutorial_assets):
                         entries.add("res://" + p.relative_to(self.root).as_posix())
             result[kind] = sorted(entries)
         return result
+
+    def _zone_store(self):
+        if not self.zones_file.exists():
+            return {"schema_version": 1, "backgrounds": {}}
+        try:
+            data = parse(self.zones_file.read_bytes())
+        except (ValueError, OSError) as e:
+            raise Problem("Placement zones file could not be read; repair it before editing.", 409) from e
+        if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("backgrounds"), dict):
+            raise Problem("Unsupported placement zones file format.", 409)
+        return data
+
+    @staticmethod
+    def _validate_zones(zones):
+        if not isinstance(zones, list) or len(zones) > 64:
+            raise Problem("Placement zones must be an array of at most 64 entries.")
+        ids = set()
+        for zone in zones:
+            if not isinstance(zone, dict):
+                raise Problem("Invalid placement zone.")
+            zid, name = zone.get("id"), zone.get("name")
+            if not isinstance(zid, str) or not ID.fullmatch(zid) or zid in ids:
+                raise Problem("Placement zones need unique valid IDs.")
+            ids.add(zid)
+            if not isinstance(name, str) or not name.strip() or len(name) > 100:
+                raise Problem("Placement zone name must contain 1–100 characters.")
+            if zone.get("kind") not in ("any", "target", "decoration"):
+                raise Problem("Invalid placement zone type.")
+            filters = zone.get("filters", "")
+            if not isinstance(filters, str) or len(filters) > 300:
+                raise Problem("Placement zone filter is too long.")
+            vals = [zone.get(k) for k in ("x", "y", "width", "height")]
+            if any(isinstance(v, bool) or not isinstance(v, (float, int)) or (isinstance(v, float) and not math.isfinite(v)) for v in vals):
+                raise Problem("Placement zone needs finite normalized coordinates.")
+            x, y, w, h = vals
+            if not (0 <= x < 1 and 0 <= y < 1 and 0.005 <= w <= 1 and 0.005 <= h <= 1 and x + w <= 1.000000001 and y + h <= 1.000000001):
+                raise Problem("Placement zone must be inside the background and at least 0.5% wide and high.")
+        return zones
+
+    def read_zones(self, background):
+        self.asset_path(background, "background")
+        with self.lock:
+            zones = self._validate_zones(self._zone_store()["backgrounds"].get(background, []))
+            return {"background": background, "zones": zones, "version": digest(encode(zones))}
+
+    def save_zones(self, body):
+        background = body.get("background")
+        self.asset_path(background, "background")
+        zones = self._validate_zones(body.get("zones"))
+        with self.lock:
+            data = self._zone_store()
+            old = self._validate_zones(data["backgrounds"].get(background, []))
+            if body.get("version") != digest(encode(old)):
+                raise Problem("Placement zones changed externally. Reload zones and try again.", 409)
+            if zones != old:
+                if self.zones_file.exists():
+                    self.backup(self.zones_file, self.zones_file.read_bytes())
+                if zones:
+                    data["backgrounds"][background] = zones
+                else:
+                    data["backgrounds"].pop(background, None)
+                atomic_write(self.zones_file, encode(data))
+            return {"background": background, "zones": zones, "version": digest(encode(zones))}
 
     def level_path(self, value):
         if not isinstance(value, str) or not value.startswith("res://levels/"):
@@ -235,6 +308,10 @@ class Project:
             for target in data["targets"]:
                 if isinstance(target, dict) and isinstance(target.get("sprite"), dict):
                     self.asset_path(target["sprite"].get("path"), "object")
+        if isinstance(data.get("decorations"), list):
+            for decoration in data["decorations"]:
+                if isinstance(decoration, dict) and isinstance(decoration.get("sprite"), dict):
+                    self.asset_path(decoration["sprite"].get("path"), "decoration")
     def verify_level(self, data):
         self.verify_level_paths(data)
         errors = self.validator("level", data)
@@ -759,6 +836,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif url.path == "/api/asset":
                     file = p.asset_path(q.get("path", [""])[0])
                     self.send_bytes(file.read_bytes(), mimetypes.guess_type(file)[0] or "application/octet-stream")
+                elif url.path == "/api/zones":
+                    self.respond(p.read_zones(q.get("background", [""])[0]))
                 elif url.path == "/api/level":
                     self.respond(p.read(q.get("path", [""])[0]))
                 else:
@@ -772,7 +851,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = parse(self.rfile.read(length))
                 if not isinstance(body, dict):
                     raise Problem("Expected JSON object")
-                if url.path == "/api/validate":
+                if url.path == "/api/zones":
+                    self.respond(p.save_zones(body))
+                elif url.path == "/api/validate":
                     self.respond(p.verify_level(body.get("data")))
                 elif url.path == "/api/preview":
                     p.verify_level(body.get("data"))
