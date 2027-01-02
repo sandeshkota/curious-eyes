@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/menus/category_selection_screen.tscn" id="1"]
+
+[node name="WorldDiscoveryScreen" instance=ExtResource("1")]
+discover_mode = true

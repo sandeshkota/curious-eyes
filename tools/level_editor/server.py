@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -676,6 +677,25 @@ class Project:
             raise Problem("This world code is already assigned to another category.", 409)
         category["unlock_code_hash"] = hashed
 
+    def world_aliases(self):
+        if str(EDITOR.parent) not in sys.path:
+            sys.path.insert(0, str(EDITOR.parent))
+        from world_ids import assignments
+        data = self.registry_data()["data"]
+        return assignments(data["categories"], data.get("retired_world_share_ids", []))
+
+    def assign_world_ids(self, request):
+        with self.lock:
+            snapshot = self.checked_registry(request)
+            data = copy.deepcopy(snapshot["data"])
+            if str(EDITOR.parent) not in sys.path:
+                sys.path.insert(0, str(EDITOR.parent))
+            from world_ids import assign_missing
+            count = assign_missing(data)
+            if not count:
+                return {"ok": True, **snapshot, "message": "All worlds already have permanent IDs."}
+            return self.write_registry(snapshot, data, f"Assigned {count} permanent World IDs.")
+
     def update_category(self, request):
         with self.lock:
             snapshot = self.checked_registry(request)
@@ -713,6 +733,10 @@ class Project:
             if request.get("confirm_id") != category["id"]:
                 raise Problem("Confirm the category ID before deleting it.")
             count = len(category["levels"])
+            alias = self.world_aliases()[category["id"]]
+            retired = data.setdefault("retired_world_share_ids", [])
+            if alias not in retired:
+                retired.append(alias)
             data["categories"].remove(category)
             return self.write_registry(snapshot, data,
                 f'Category deleted. {count} level registration(s) removed; existing level files are now Unregistered.')
@@ -784,6 +808,11 @@ class Project:
             if "daily_challenge_enabled" in request:
                 category["daily_challenge_enabled"] = daily_enabled
             self.apply_world_code(data, category, request)
+            existing = self.world_aliases()
+            if str(EDITOR.parent) not in sys.path:
+                sys.path.insert(0, str(EDITOR.parent))
+            from world_ids import assignments
+            category["share_id"] = assignments([category], reserved=set(existing.values()) | set(data.get("retired_world_share_ids", [])))[category_id]
             data["categories"].append(category)
             return self.write_registry(snapshot, data, "Category created: " + category["name"])
 
@@ -921,7 +950,7 @@ class Project:
     def bootstrap(self):
         with self.lock:
             return {"assets": self.assets(), "levels": self.list_levels(), "registry": self.registry_data(),
-                    "bin": self.list_bin(), "retired_ids": self.retired_ids(), "difficulty_profiles": self.difficulty_profiles(), "config": {k: v for k, v in self.config.items() if k != "godot_executable"}}
+                    "bin": self.list_bin(), "retired_ids": self.retired_ids(), "world_aliases": self.world_aliases(), "difficulty_profiles": self.difficulty_profiles(), "config": {k: v for k, v in self.config.items() if k != "godot_executable"}}
 
     def checked_registry(self, request):
         snapshot = self.registry_data()
@@ -1175,6 +1204,8 @@ class Handler(BaseHTTPRequestHandler):
                             self.respond(publish(p.root, p.root / "build/content-publish", validator=p.verify_level))
                         except ImportError as e:
                             raise Problem("Pillow is required. Start with the Prepare and Start Editor launcher or install tools/performance/requirements.txt.") from e
+                elif url.path == "/api/assign-world-ids":
+                    self.respond(p.assign_world_ids(body))
                 elif url.path == "/api/create-category":
                     self.respond(p.create_category(body))
                 elif url.path == "/api/update-category":

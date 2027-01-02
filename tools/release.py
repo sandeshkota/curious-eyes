@@ -254,7 +254,7 @@ def build(targets, data, config, output):
         destination.mkdir()
         omit = assets.prune_candidates(ROOT) if config["prune_unused_art"] else []
         print(f"Pruning {len(omit)} literal-unreferenced artwork files from temporary export only.", flush=True)
-        assets.stage_export(ROOT, stage, omit)
+        assets.stage_export(ROOT, stage, omit, downloadable=True)
         stamp_stage(stage, data)
         validate_playable(stage)
         run([binary, "--headless", "--path", stage, "--editor", "--import", "--quit"], strict=True)

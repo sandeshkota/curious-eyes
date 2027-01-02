@@ -4,6 +4,7 @@ extends Node
 signal registry_loaded
 signal world_unlocked(category_id: String)
 const WORLD_CODES = preload("res://scripts/core/world_codes.gd")
+const SHARE_IDS = preload("res://scripts/core/world_share_ids.gd")
 var unlock_save_path := "user://world_unlocks_v1.cfg"
 var _world_unlocks: Dictionary = {}
 signal level_selected(category_id: String, level_id: String)
@@ -83,6 +84,10 @@ func load_registry() -> bool:
 	for category in data["categories"]:
 		parsed_categories.append(category)
 
+	var reserved := {}
+	for alias in data.get("retired_world_share_ids", []):
+		reserved[alias] = true
+	SHARE_IDS.assign_missing(parsed_categories, reserved)
 	_categories = parsed_categories
 
 	_is_loaded = true
@@ -111,11 +116,34 @@ func get_categories(
 	for category in _categories + _remote_categories:
 		if enabled_only and not is_category_available(category):
 			continue
+		if enabled_only and category.get("remote_content", false) and (not is_instance_valid(content) or not content.has_downloaded_world(category)):
+			continue
 
 		result.append(category.duplicate(true))
 
 	return result
 
+
+func discover_worlds(query: String = "", filter: String = "all") -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var text := query.strip_edges()
+	var normalized := SHARE_IDS.normalize(text)
+	for category in _categories + _remote_categories:
+		if not is_category_available(category) or category.get("catalog_retired", false):
+			continue
+		var remote: bool = category.get("remote_content", false)
+		# Ordinary catalog browsing shows downloadable worlds. A name or ID
+		# query may also identify a bundled world already in My Worlds.
+		if not remote and text.is_empty():
+			continue
+		var alias := str(category.get("share_id", ""))
+		if not text.is_empty() and normalized != alias and not str(category["name"]).to_lower().contains(text.to_lower()):
+			continue
+		var downloaded: bool = not remote or (is_instance_valid(content) and content.has_downloaded_world(category))
+		if (filter == "new" and downloaded) or (filter == "downloaded" and not downloaded):
+			continue
+		result.append(category.duplicate(true))
+	return result
 
 func get_category(category_id: String) -> Dictionary:
 	for category in _categories + _remote_categories:

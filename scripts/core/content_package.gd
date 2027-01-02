@@ -105,7 +105,11 @@ static func atomic_json(path: String, value: Variant) -> bool:
 	var temp := path + ".tmp"
 	if not write(temp, JSON.stringify(value).to_utf8_buffer()):
 		return false
-	return DirAccess.rename_absolute(temp, path) == OK
+	if DirAccess.rename_absolute(temp, path) != OK:
+		return false
+	if OS.has_feature("web"):
+		JavaScriptBridge.force_fs_sync()
+	return true
 
 static func read_json(path: String, maximum: int = 1048576) -> Variant:
 	if not FileAccess.file_exists(path):

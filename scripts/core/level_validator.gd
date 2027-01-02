@@ -2,6 +2,7 @@
 class_name LevelValidator
 extends RefCounted
 const WORLD_CODES = preload("res://scripts/core/world_codes.gd")
+const SHARE_IDS = preload("res://scripts/core/world_share_ids.gd")
 const TEXTURES = preload("res://scripts/core/texture_service.gd")
 
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
@@ -37,6 +38,16 @@ static func validate_registry(
 
 	var category_ids: Dictionary = {}
 	var code_hashes: Dictionary = {}
+	var public_ids: Dictionary = {}
+	var retired: Variant = data.get("retired_world_share_ids", [])
+	if not retired is Array:
+		errors.append("Invalid retired public World IDs")
+	else:
+		for alias in retired:
+			if not SHARE_IDS.valid(alias) or public_ids.has(alias):
+				errors.append("Invalid or duplicate retired public World ID")
+			else:
+				public_ids[alias] = true
 	var level_ids: Dictionary = {}
 
 	for i in range(categories.size()):
@@ -48,6 +59,12 @@ static func validate_registry(
 			errors.append(context + ": Must be a dictionary")
 			continue
 
+		if category.has("share_id"):
+			var alias: Variant = category["share_id"]
+			if not SHARE_IDS.valid(alias) or public_ids.has(alias):
+				errors.append(context + ": Invalid or duplicate public World ID")
+			else:
+				public_ids[alias] = true
 		if category.has("unlock_code_hash"):
 			var digest: Variant = category["unlock_code_hash"]
 			if not WORLD_CODES.valid_digest(digest):

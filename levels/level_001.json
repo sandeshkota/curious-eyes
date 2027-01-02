@@ -6249,6 +6249,25 @@
           "rotation_degrees": -11.618
         }
       ]
+    },
+    {
+      "id": "glass_marble_01",
+      "name": "Glass Marble",
+      "position": {
+        "x": 0.0712234,
+        "y": 0.8562231
+      },
+      "color": "#78A38B",
+      "sprite": {
+        "path": "res://assets/objects/everyday_world/play/glass_marble_01.png",
+        "width": 120,
+        "height": 118.919
+      },
+      "hitbox": {
+        "type": "rectangle",
+        "width": 112.969,
+        "height": 111.882
+      }
     }
   ],
   "decorations": [

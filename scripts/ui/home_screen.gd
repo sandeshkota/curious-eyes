@@ -268,7 +268,7 @@ func _on_explore_pressed() -> void:
 
 		play_button.disabled = false
 		explore_button.disabled = false
-		explore_button.text = "Explore Worlds"
+		explore_button.text = "My Worlds"
 
 		status_label.text = \
 			"We couldn't open the worlds. Try again!"

@@ -94,18 +94,25 @@ func _run() -> void:
 	check(card.progress_bar.visible and not card.description_label.visible and not card.level_count_label.is_visible_in_tree(), "Inline world uses progress bar without subtitles")
 	check(not screen.get_node("MainMargin/MainLayout/TitleContainer/Subtitle").visible, "Explore page subtitle removed")
 	check(card.progress_bar.get_global_rect().position.x > card.category_name.get_global_rect().position.x, "Progress bar is beside world name")
+	screen.discover_button.pressed.emit()
+	await settle()
+	screen = current_scene
+	check(nav.get_current_screen_id() == "discover" and screen.code_button != null, "Discover contains the unlock-code action")
 	screen.code_button.pressed.emit()
 	check(screen.code_popup.visible, "Enter world code opens modal")
 	screen.code_entry.text = "wrong"
 	screen.code_popup.action_button.pressed.emit()
-	check(screen.code_popup.visible and not screen.code_status.text.is_empty() and screen.category_list.get_child_count() == 1, "Wrong code is rejected in popup")
+	check(screen.code_popup.visible and not screen.code_status.text.is_empty() and levels.get_category_count(true) == 1, "Wrong code is rejected in popup")
 	await system_back()
 	check(not screen.code_popup.visible and current_scene == screen, "System Back closes code modal before navigating")
 	screen.code_button.pressed.emit()
 	screen.code_entry.text = " nature-81 "
 	screen.code_popup.action_button.pressed.emit()
 	await settle()
-	check(not screen.code_popup.visible and screen.category_list.get_child_count() == 2 and screen.status_label.visible, "Correct code immediately adds world to Explore")
+	check(not screen.code_popup.visible and levels.get_category_count(true) == 2 and screen.status_label.visible, "Correct code grants the bundled world")
+	await system_back()
+	screen = current_scene
+	check(nav.get_current_screen_id() == "categories" and screen.category_list.get_child_count() == 2, "Back returns to My Worlds with unlocked world")
 	check(levels.get_level_count("nature_adventures") == 1 and progress.is_unlocked("nature_adventures", "level_004"), "Unlocked world is playable")
 	check(levels.redeem_world_code("NATURE-81").get("already", false), "Repeated code is idempotent")
 	levels.reload_world_unlocks()

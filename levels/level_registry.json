@@ -11,12 +11,14 @@
         {
           "id": "level_002",
           "path": "res://levels/level_002.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_003",
           "path": "res://levels/level_003.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         }
       ]
     },
@@ -30,27 +32,32 @@
         {
           "id": "level_017",
           "path": "res://levels/level_017.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_018",
           "path": "res://levels/level_018.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_019",
           "path": "res://levels/level_019.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_020",
           "path": "res://levels/level_020.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_021",
           "path": "res://levels/level_021.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         }
       ]
     },
@@ -63,37 +70,44 @@
         {
           "id": "level_001",
           "path": "res://levels/level_001.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_008",
           "path": "res://levels/level_008.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_009",
           "path": "res://levels/level_009.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_010",
           "path": "res://levels/level_010.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_013",
           "path": "res://levels/level_013.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_014",
           "path": "res://levels/level_014.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         },
         {
           "id": "level_015",
           "path": "res://levels/level_015.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         }
       ]
     },
@@ -106,10 +120,13 @@
         {
           "id": "level_016",
           "path": "res://levels/level_016.json",
-          "enabled": true
+          "enabled": true,
+          "daily_challenge_enabled": false
         }
       ],
-      "unlock_code_hash": "0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a"
+      "unlock_code_hash": "0917b13a9091915d54b6336f45909539cce452b3661b21f386418a257883b30a",
+      "distribution": "downloadable",
+      "daily_challenge_enabled": true
     },
     {
       "id": "downloadable_world",
@@ -169,6 +186,15 @@
         }
       ],
       "distribution": "downloadable",
+      "daily_challenge_enabled": false
+    },
+    {
+      "id": "daily_world",
+      "name": "Daily World",
+      "description": "",
+      "enabled": true,
+      "levels": [],
+      "distribution": "bundled",
       "daily_challenge_enabled": false
     }
   ]

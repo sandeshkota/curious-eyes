@@ -12,6 +12,7 @@ import sys
 import zipfile
 from pathlib import Path
 from asset_pipeline import atomic_write, root_path, reference_set
+from world_ids import assignments, assign_missing
 
 ROOT = Path(__file__).resolve().parents[1]
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
@@ -124,6 +125,7 @@ def publish(root, destination, validator=None, limit=None):
         raise ValueError("Choose a separate content checkout or build/content-publish, not the game source.")
     limit = configured_limit(root) if limit is None else limit
     registry = read(root / "levels/level_registry.json")
+    aliases = assignments(registry["categories"], registry.get("retired_world_share_ids", []))
     catalog = {"schema_version":1, "protocol":1, "categories":[]}
     ids, level_count, size, reused = set(), 0, 0, 0
     thumbnail_budget = 400_000
@@ -141,6 +143,7 @@ def publish(root, destination, validator=None, limit=None):
         if category.get("distribution", "bundled") != "downloadable" or not category.get("enabled", True):
             continue
         world = {key: category[key] for key in ("id","name","description","unlock_code_hash") if key in category}
+        world["share_id"] = aliases[cid]
         world["levels"] = []
         for entry in category["levels"]:
             if not entry.get("enabled", True):
@@ -187,12 +190,15 @@ def publish(root, destination, validator=None, limit=None):
     return {"ok": True, "message": f"Generated {level_count} level package(s) ({reused} unchanged, {size/1048576:.1f} MB). Copy/commit the output directory contents to the content repository.", "output":str(destination), "worlds":len(catalog["categories"]), "levels":level_count, "bytes":size, "reused":reused}
 
 def strip_downloadable(stage):
-    """Run ONLY in disposable Android export staging. Keep shared and directly referenced art."""
+    """Run ONLY in disposable Web or Android export staging. Keep shared and directly referenced art."""
     stage = Path(stage)
     path = stage / "levels/level_registry.json"
     registry = read(path)
+    assigned = assign_missing(registry)
     remote = [c for c in registry["categories"] if c.get("distribution") == "downloadable"]
     if not remote:
+        if assigned:
+            atomic_write(path, encode(registry))
         return 0
     keep = [c for c in registry["categories"] if c.get("distribution") != "downloadable"]
     if not any(c.get("enabled",True) and any(l.get("enabled",True) for l in c["levels"]) for c in keep):
@@ -219,7 +225,7 @@ def strip_downloadable(stage):
                 raise ValueError("Registry cannot be a level")
             data = read(level)
             if data.get("id") != entry["id"]:
-                raise ValueError("Level ID mismatch during Android staging")
+                raise ValueError("Level ID mismatch during export staging")
             for row, field in references(data):
                 try:
                     candidates.add(source_path(stage, row[field], "assets/"))

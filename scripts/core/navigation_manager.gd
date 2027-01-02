@@ -33,6 +33,7 @@ signal history_changed
 
 const SCREEN_HOME: String = "home"
 const SCREEN_CATEGORIES: String = "categories"
+const SCREEN_DISCOVER: String = "discover"
 const SCREEN_LEVELS: String = "levels"
 const SCREEN_GAME: String = "game"
 const SCREEN_SETTINGS: String = "settings"
@@ -57,6 +58,7 @@ var _last_failed_screen_id: String = ""
 var _screen_paths: Dictionary = {
 	SCREEN_HOME: HOME_SCREEN_PATH,
 	SCREEN_CATEGORIES: CATEGORY_SCREEN_PATH,
+	SCREEN_DISCOVER: "res://scenes/menus/world_discovery_screen.tscn",
 	SCREEN_LEVELS: LEVEL_SCREEN_PATH,
 	SCREEN_GAME: GAME_SCREEN_PATH,
 	SCREEN_SETTINGS: "res://scenes/menus/settings_screen.tscn",

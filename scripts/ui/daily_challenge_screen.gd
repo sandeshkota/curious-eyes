@@ -123,7 +123,7 @@ func refresh() -> void:
 	message_label.text = "Completed today. Replay anytime without earning another daily reward." if completed else "A new puzzle every day. Play at your own pace."
 	if context.is_empty():
 		summary_label.text = "Challenge unavailable"
-		message_label.text = "This day's puzzle is no longer available. Your history is kept." if completed or ProgressManager.daily_data["active"].get("day") == day else "No eligible puzzle is available today. Explore Worlds to play another adventure."
+		message_label.text = "This day's puzzle is no longer available. Your history is kept." if completed or ProgressManager.daily_data["active"].get("day") == day else "No eligible puzzle is available today. My Worlds to play another adventure."
 	else:
 		var hint_count: int = context["level"]["hint_limit"]
 		summary_label.text = "%s\nFind %d objects · %d hints" % [context["name"], context["targets"], hint_count]

@@ -404,7 +404,9 @@ def export_staged(root, preset, output, prune, debug, pack):
         source_presets = (root / "export_presets.cfg").read_text(encoding="utf-8")
         android = any(re.search(r'(?m)^name="' + re.escape(preset) + r'"$', section) and 'platform="Android"' in section
                       for section in re.split(r'(?m)^\[preset\.\d+\]$', source_presets)[1:])
-        stage_export(root, stage, omit, downloadable=android)
+        web = any(re.search(r'(?m)^name="' + re.escape(preset) + r'"$', section) and 'platform="Web"' in section
+                  for section in re.split(r'(?m)^\[preset\.\d+\]$', source_presets)[1:])
+        stage_export(root, stage, omit, downloadable=android or web)
         if android:
             config = stage / "export_presets.cfg"
             from release import select_preset, replace_section, set_field

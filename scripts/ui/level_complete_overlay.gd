@@ -63,7 +63,7 @@ func _ready() -> void:
 	mode_leave_button.hide()
 	categories_button = Button.new()
 	categories_button.name = "ExploreWorldsButton"
-	categories_button.text = "Explore Worlds"
+	categories_button.text = "My Worlds"
 	categories_button.custom_minimum_size.y = 72
 	_style_button(categories_button, Color("#72965D"), Color.WHITE)
 	content.add_child(categories_button)

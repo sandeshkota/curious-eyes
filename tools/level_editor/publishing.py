@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import content_publish as cp
 from asset_pipeline import sha, atomic_write
+from world_ids import valid as valid_share_id
 
 REMOTE = "https://github.com/sandeshkota/curious-eyes-content.git"
 REMOTES = {
@@ -66,13 +67,18 @@ def catalog_files(catalog):
     worlds = catalog.get("categories")
     if not isinstance(worlds, list) or len(worlds) > 100:
         raise PublishError("Invalid world list.")
-    ids, codes, files = set(), set(), {}
+    ids, codes, aliases, files = set(), set(), set(), {}
     count = 0
     for world in worlds:
         cid = cp.ident(world["id"])
         if cid.lower() in ids or not isinstance(world.get("name"), str) or not world["name"].strip() or len(world["name"]) > 100:
             raise PublishError("Duplicate world ID or invalid world name.")
         ids.add(cid.lower())
+        if "share_id" in world:
+            alias = world["share_id"]
+            if not valid_share_id(alias) or alias in aliases:
+                raise PublishError("Invalid or duplicate public World ID.")
+            aliases.add(alias)
         description = world.get("description", "")
         if not isinstance(description, str) or len(description) > 1000 or type(world.get("enabled", True)) is not bool:
             raise PublishError("Invalid world metadata.")

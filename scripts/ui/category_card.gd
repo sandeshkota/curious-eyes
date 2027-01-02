@@ -5,8 +5,11 @@ const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
 signal download_requested(category_id: String, level_id: String)
+signal remove_requested(category_id: String)
+signal share_requested(category_id: String)
 
 const LEVEL_TILE = preload("res://scripts/ui/level_tile.gd")
+const SHARE_IDS = preload("res://scripts/core/world_share_ids.gd")
 var progress_bar: ProgressBar
 var progress_header: HBoxContainer
 var level_tiles: HBoxContainer
@@ -129,13 +132,35 @@ func show_levels(entries: Array[Dictionary]) -> void:
 		var count := 0
 		var bytes := 0
 		for entry in entries:
-			if str(entry.get("path", "")).is_empty() or entry.get("update_available", false):
+			if not entry.get("retired", false) and (str(entry.get("path", "")).is_empty() or entry.get("update_available", false)):
 				count += 1
 				bytes += int(entry.get("bytes", 0))
 		download.text = "Download / update %d · %.1f MB" % [count, bytes / 1048576.0] if count > 0 else "Downloaded · offline ready"
 		download.disabled = count == 0 or not LevelManager.content.network_available() or LevelManager.content.busy()
 		$Content.add_child(download)
 		download.pressed.connect(func(): download_requested.emit(category_id, ""))
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 12)
+	$Content.add_child(actions)
+	var code := SHARE_IDS.formatted(str(_category_data.get("share_id", "")))
+	if not code.is_empty():
+		var share := Button.new()
+		share.text = "ID: " + code + " · Copy"
+		share.custom_minimum_size.y = 68
+		share.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		share.add_theme_font_size_override("font_size", 27)
+		UI_STYLE.apply_secondary_button(share)
+		actions.add_child(share)
+		share.pressed.connect(func(): share_requested.emit(category_id))
+	if _category_data.get("remote_content", false):
+		var remove := Button.new()
+		remove.text = "Remove"
+		remove.custom_minimum_size.y = 68
+		remove.add_theme_font_size_override("font_size", 27)
+		UI_STYLE.apply_secondary_button(remove)
+		remove.disabled = LevelManager.content.busy()
+		actions.add_child(remove)
+		remove.pressed.connect(func(): remove_requested.emit(category_id))
 	var unlocked := ProgressManager.unlocked_levels(category_id)
 	for i in entries.size():
 		var tile := LEVEL_TILE.new()
