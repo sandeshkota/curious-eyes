@@ -22,10 +22,6 @@ var preview_scheduler: Node
 
 
 func _ready() -> void:
-	var mode_selector = preload("res://scripts/ui/mode_selector.gd").new()
-	$MainMargin/MainLayout.add_child(mode_selector)
-	$MainMargin/MainLayout.move_child(mode_selector, $MainMargin/MainLayout/LevelScroll.get_index())
-	mode_selector.mode_changed.connect(populate_levels)
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	back_button.pressed.connect(_on_back_pressed)

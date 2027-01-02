@@ -1,6 +1,12 @@
 
 extends Area2D
 const TEXTURES = preload("res://scripts/core/texture_service.gd")
+const DISCOVERY = preload("res://resources/discovery_config.tres")
+const OUTLINE = preload("res://resources/discovery_outline.gdshader")
+var _discovery_outline := false
+var _original_scale := Vector2.ONE
+var _original_z := 0
+
 
 signal object_found(object_id: String)
 
@@ -73,6 +79,23 @@ func _configure_hitbox(data: Dictionary) -> void:
 func _draw() -> void:
 	if not hitbox_valid or has_sprite:
 		return
+	if _discovery_outline:
+		var points := PackedVector2Array()
+		match hitbox_type:
+			"circle":
+				var radius := ($Hitbox.shape as CircleShape2D).radius
+				for i in range(49):
+					points.append(Vector2.from_angle(TAU * i / 48.0) * radius)
+			"rectangle":
+				var h := ($Hitbox.shape as RectangleShape2D).size / 2.0
+				points = PackedVector2Array([-h, Vector2(h.x, -h.y), h, Vector2(-h.x, h.y), -h])
+			_:
+				points = $PolygonHitbox.polygon.duplicate()
+				if not points.is_empty():
+					points.append(points[0])
+		if points.size() > 2:
+			draw_polyline(points, DISCOVERY.outline_shadow, 12.0, true)
+			draw_polyline(points, DISCOVERY.object_outline, 8.0, true)
 
 	match hitbox_type:
 		"circle":
@@ -113,31 +136,60 @@ func find_object() -> void:
 	is_found = true
 	input_pickable = false
 
+	# Commit discovery exactly once before any visual effect. No enlarged
+	# visual may be tapped again; the model and hit testing are already found.
+	_original_scale = scale
+	_original_z = z_index
+	if reduced_motion or not DISCOVERY.enabled or DISCOVERY.object_seconds() <= 0.0:
+		hide()
+	else:
+		_start_discovery()
 	print("Object found: ", object_id)
 	object_found.emit(object_id)
 
-	if reduced_motion:
-		hide()
-		return
 
+func _start_discovery() -> void:
+	_discovery_outline = true
+	# Lift a found object clear of foreground scenery for the celebration.
+	z_index = 3
+	if has_sprite:
+		var sprite := $Sprite as Sprite2D
+		var mat := ShaderMaterial.new()
+		mat.shader = OUTLINE
+		mat.set_shader_parameter("outline_color", DISCOVERY.object_outline)
+		mat.set_shader_parameter("shadow_color", DISCOVERY.outline_shadow)
+		var edge := minf(sprite.texture.get_width(), sprite.texture.get_height())
+		mat.set_shader_parameter("outline_px", clampf(edge * 0.035, 2.0, 24.0))
+		sprite.material = mat
+	queue_redraw()
 	_found_tween = create_tween()
-	_found_tween.set_parallel(true)
-	_found_tween.tween_property(self, "modulate:a", 0.0, 0.25)
-	_found_tween.tween_property(self, "scale", scale * 0.8, 0.25)
+	_found_tween.tween_property(self, "scale", _original_scale * float(DISCOVERY.object_grow), maxf(0.0, DISCOVERY.grow_seconds)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_found_tween.tween_interval(maxf(0.0, DISCOVERY.hold_seconds))
+	_found_tween.tween_property(self, "modulate:a", 0.0, maxf(0.0, DISCOVERY.fade_seconds))
 	_found_tween.finished.connect(_finish_discovery)
 
 
 func _finish_discovery() -> void:
 	_found_tween = null
+	_discovery_outline = false
 	hide()
+	scale = _original_scale
+	z_index = _original_z
+	modulate.a = 1.0
+	$Sprite.material = null
+	queue_redraw()
+
+
+func settle_discovery() -> void:
+	if _found_tween != null and _found_tween.is_valid():
+		_found_tween.kill()
+		_finish_discovery()
 
 
 func set_reduced_motion(reduce: bool) -> void:
 	reduced_motion = reduce
-	if reduce and is_found:
-		if _found_tween != null and _found_tween.is_valid():
-			_found_tween.kill()
-		_finish_discovery()
+	if reduce:
+		settle_discovery()
 
 
 func _configure_sprite(data: Dictionary) -> void:
@@ -331,7 +383,5 @@ func get_hitbox_screen_bounds() -> Rect2:
 func restore_found() -> void:
 	is_found = true
 	input_pickable = false
-	if _found_tween != null and _found_tween.is_valid():
-		_found_tween.kill()
-	_found_tween = null
+	settle_discovery()
 	hide()

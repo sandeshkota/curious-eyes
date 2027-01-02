@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 const CATALOG = preload("res://scripts/core/reward_catalog.gd")
 var config = preload("res://resources/game_config.tres")
@@ -235,7 +236,7 @@ func _test_ui_and_gameplay() -> void:
 	game.target_objects["apple_01"].find_object()
 	_check(game.found_objects.size() == 1 and progress.star_count() == 0, "Partial progress earns nothing")
 	_complete(game)
-	await create_timer(0.5).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	_check(game.is_level_completed and overlay.visible, "Actual level completion still works")
 	_check(progress.star_count() == 3 and overlay.reward_message_label.visible and overlay.reward_message_label.text.contains("3 stars earned!"), "Completion displays earned stars despite hint and miss")
 	_check(overlay.reward_message_label.text.contains("First Adventure"), "Completion displays new badge")
@@ -244,17 +245,17 @@ func _test_ui_and_gameplay() -> void:
 	game._on_replay_requested()
 	_check(not overlay.reward_message_label.visible and overlay.reward_message_label.text.is_empty(), "Replay resets reward summary")
 	_complete(game)
-	await create_timer(0.5).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	_check(progress.star_count() == 3 and not overlay.reward_message_label.visible, "Actual replay cannot farm or re-announce rewards")
 	_check(game.switch_level("everyday_world", "level_002"), "Switch to Toy Room")
 	_complete(game)
 	# Reset before the asynchronous completion overlay has a chance to open.
 	game._on_replay_requested()
-	await create_timer(0.5).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	_check(progress.star_count() == 6 and not overlay.visible and not overlay.reward_message_label.visible, "Stale completion cannot show rewards in new session")
 	_check(game.switch_level("everyday_world", "level_003"), "Switch to Farm")
 	_complete(game)
-	await create_timer(0.5).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	_check(progress.star_count() == 9 and progress.trophy_count() == 1 and progress.achievement_count() == 3, "Actual world completion earns unique rewards")
 	_check(overlay.title_label.text == "World Complete!" and overlay.status_label.text == "Everyday World", "Existing world completion UI preserved")
 	_check(overlay.reward_message_label.text.contains("New world trophy") and overlay.reward_message_label.text.contains("World Explorer"), "World summary includes trophies and badges")
@@ -342,6 +343,14 @@ func _write_raw(data: Dictionary) -> void:
 
 
 func _remove_files() -> void:
+	# The Step 86 history intentionally recovers data when both generations
+	# are missing. Each independent reward fixture must clear its own history
+	# as well, otherwise an earlier fixture legitimately gets restored.
+	var history := PATH + ".recovery"
+	if DirAccess.dir_exists_absolute(history):
+		for file in DirAccess.get_files_at(history):
+			DirAccess.remove_absolute(history.path_join(file))
+		DirAccess.remove_absolute(history)
 	for suffix in ["", ".bak", ".tmp"]:
 		if FileAccess.file_exists(PATH + suffix):
 			DirAccess.remove_absolute(PATH + suffix)

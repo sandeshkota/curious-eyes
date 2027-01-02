@@ -9,8 +9,7 @@ var settings_manager: Node
 var music_player: AudioStreamPlayer
 var effect_player: AudioStreamPlayer
 var unlocked: bool = false
-var _focused: bool = true
-var _paused: bool = false
+var _app_active: bool = true
 var _music_source: AudioStream
 var _last_effect_time: int = -1000000
 
@@ -28,12 +27,15 @@ func _ready() -> void:
 	var nav := get_node_or_null("/root/NavigationManager")
 	if nav != null:
 		nav.screen_changed.connect(_screen_changed)
+		if is_instance_valid(nav.lifecycle):
+			nav.lifecycle.activity_changed.connect(_on_activity_changed)
+			_app_active = nav.lifecycle.is_active()
 	refresh()
 
 
 # Wait for an actual player interaction before starting sound (important on Web).
 func _input(event: InputEvent) -> void:
-	if unlocked or OS.get_cmdline_args().has("--script"):
+	if not _app_active or unlocked or OS.get_cmdline_args().has("--script"):
 		return
 	if (event is InputEventMouseButton or event is InputEventScreenTouch or event is InputEventKey) and event.is_pressed() and not event.is_echo():
 		unlock_audio()
@@ -56,24 +58,14 @@ func level_started() -> void:
 	refresh()
 
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			_focused = false
-		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
-			_focused = true
-		NOTIFICATION_APPLICATION_PAUSED:
-			_paused = true
-		NOTIFICATION_APPLICATION_RESUMED:
-			_paused = false
-		_:
-			return
+func _on_activity_changed(value: bool) -> void:
+	_app_active = value
 	if is_instance_valid(music_player):
 		refresh()
 
 
 func _active() -> bool:
-	return unlocked and _focused and not _paused and config != null and bool(config.get("enabled"))
+	return unlocked and _app_active and config != null and bool(config.get("enabled"))
 
 
 func _selected_music() -> AudioStream:

@@ -44,7 +44,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertEqual(text, pipeline.patch_presets(text)[0])
         self.assertIn('include_filter="custom/*.txt,*.json"', text)
-        self.assertIn('exclude_filter="some/custom/*,tools/level_editor/*,tools/*,tests/*,docs/*,build/*,assets/previews/manifest.json"', text)
+        self.assertIn('exclude_filter="some/custom/*,tools/level_editor/*,tools/*,tests/*,docs/*,build/*,assets/previews/manifest.json,resources/release_build.json,.github/*,android/*,*.keystore,*.jks,*.p12,*.pem,*.key,.env,.env.*,export_credentials.cfg"', text)
         self.assertIn('package/unique_name="com.example.game"\nkeystore/debug="debug.keystore"\nversion/code=99', text)
         self.assertIn("variant/thread_support=false", text)
 

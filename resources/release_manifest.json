@@ -1,0 +1,15 @@
+{
+  "version": "0.1.0-dev",
+  "build": 1,
+  "release_date": "",
+  "channel": "development",
+  "notes": [
+    "Discoveries now grow and glow before disappearing.",
+    "The clue tray celebrates each find and moves it to the end.",
+    "Hints use a circular golden halo with sparkles."
+  ],
+  "show_whats_new": true,
+  "auto_check_updates": false,
+  "update_manifest_url": "",
+  "download_url": ""
+}

@@ -1,6 +1,7 @@
 extends Node
 
 signal progress_changed
+const LIFECYCLE_CONFIG = preload("res://resources/lifecycle_config.tres")
 const STATS = preload("res://scripts/core/player_statistics.gd")
 var statistics: Dictionary = STATS.empty()
 const DAILY_TEXTURES = preload("res://scripts/core/texture_service.gd")
@@ -37,6 +38,10 @@ func reload_progress() -> void:
 	dirty = false
 	if bool(CONFIG.get("persistent_progress_enabled")):
 		var saved: Dictionary = SaveManager.load_progress()
+		# Schedule a fresh primary from the last valid committed generation.
+		# Never reload over a live session on app resume.
+		dirty = SaveManager.recovered_backup and bool(LIFECYCLE_CONFIG.get("repair_recovered_progress"))
+		LevelManager.apply_backup_unlocks(saved.get("world_unlocks", {}))
 		unfinished = saved.get("unfinished", {}).duplicate(true)
 		mode_results = saved.get("mode_results", {}).duplicate(true)
 		daily_data = DAILY.normalize(saved.get("daily", {}))
@@ -179,7 +184,7 @@ func flush_progress() -> bool:
 	# their original in-memory behavior and cannot write the real player save.
 	if OS.get_cmdline_args().has("--script") and (not _test_session_disk_writes or not SaveManager.save_path.begins_with("user://test_step7172_")):
 		return true
-	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished, mode_results, daily_data, statistics):
+	if SaveManager.save_progress(completed.keys(), earned_worlds.keys(), earned_badges.keys(), unfinished, mode_results, daily_data, statistics, LevelManager.backup_world_unlocks()):
 		dirty = false
 		return true
 	return false
@@ -294,16 +299,10 @@ func select_continue() -> bool:
 		return LevelManager.select_first_available_level()
 	return LevelManager.select_level(next["category_id"], next["level_id"])
 
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_CLOSE_REQUEST:
-		if bool(CONFIG.get("automatic_progress_save")):
-			flush_progress()
-
-
 # Only the explicit confirmed settings action calls this. Keep the in-memory
 # snapshot untouched until the primary and recovery saves are durably cleared.
 func reset_progress() -> bool:
-	if not SaveManager.reset_progress():
+	if not SaveManager.reset_progress(LevelManager.backup_world_unlocks()):
 		return false
 	completed.clear()
 	unfinished.clear()
@@ -436,7 +435,7 @@ func record_daily_session(context: Dictionary, row: Dictionary) -> bool:
 		return false
 	active["session"] = checked
 	dirty = true
-	return flush_progress() if bool(CONFIG.automatic_progress_save) else true
+	return flush_progress() if bool(CONFIG.get("automatic_progress_save")) else true
 
 
 func discard_daily_session(context: Dictionary) -> bool:
@@ -521,3 +520,37 @@ func record_failed_attempt(category_id: String, level_id: String, mode: String, 
 	# Keep the finished run and removed session pending in memory if saving
 	# fails. Retrying the flush never adds a second attempt.
 	return flush_progress()
+
+ 
+func backup_available() -> bool:
+	return bool(SaveManager.BACKUP_CONFIG.get("enabled")) and bool(CONFIG.get("persistent_progress_enabled"))
+
+
+func backup_snapshot() -> Dictionary:
+	return {"schema_version": 1, "completed": completed.keys(), "earned_worlds": earned_worlds.keys(), "earned_badges": earned_badges.keys(), "unfinished": unfinished.duplicate(true), "mode_results": mode_results.duplicate(true), "daily": daily_data.duplicate(true), "statistics": statistics.duplicate(true), "world_unlocks": LevelManager.backup_world_unlocks()}
+
+
+func export_backup_text() -> String:
+	return SaveManager.format_backup(backup_snapshot()) if backup_available() else ""
+
+
+func create_recovery_point() -> bool:
+	return backup_available() and SaveManager.record_recovery(backup_snapshot())
+
+
+# Only confirmed restore actions call this. Revalidate the actual snapshot
+# before disk writes; don't trust a caller's earlier preview or summary.
+func restore_backup_snapshot(snapshot: Dictionary) -> bool:
+	if not backup_available():
+		return false
+	var reviewed: Dictionary = SaveManager.inspect_backup(JSON.stringify(snapshot, "", true, true))
+	if not reviewed["ok"]:
+		SaveManager.last_error = reviewed["message"]
+		return false
+	var incoming: Dictionary = reviewed["snapshot"]
+	incoming["world_unlocks"] = LevelManager.merge_backup_unlocks(incoming["world_unlocks"])
+	if not SaveManager.restore_snapshot(incoming, backup_snapshot()):
+		return false
+	reload_progress()
+	LevelManager.select_first_available_level()
+	return true

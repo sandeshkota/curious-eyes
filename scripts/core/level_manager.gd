@@ -381,3 +381,27 @@ func redeem_world_code(code: String) -> Dictionary:
 		world_unlocked.emit(id)
 		return {"ok": true, "category_id": id, "message": "Unlocked: " + str(category["name"])}
 	return {"ok": false, "message": "Code not recognized. Check it and try again."}
+
+
+# Portable grants are checked against installed content; importing older data
+# cannot revoke a code already redeemed on this device.
+func backup_world_unlocks() -> Dictionary:
+	return _world_unlocks.duplicate(true)
+
+
+func merge_backup_unlocks(grants: Dictionary) -> Dictionary:
+	var merged := backup_world_unlocks()
+	for id in grants:
+		var category := get_category(str(id))
+		if WORLD_CODES.valid_digest(grants[id]) and category.get("unlock_code_hash", "") == grants[id]:
+			merged[id] = grants[id]
+	return merged
+
+
+func apply_backup_unlocks(grants: Dictionary) -> void:
+	var merged := merge_backup_unlocks(grants)
+	var previous := _world_unlocks
+	_world_unlocks = merged
+	for id in merged:
+		if previous.get(id) != merged[id]:
+			world_unlocked.emit(id)

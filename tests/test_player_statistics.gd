@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 const STATS = preload("res://scripts/core/player_statistics.gd")
 const DAILY = preload("res://scripts/core/daily_challenge.gd")
 var modes = load("res://resources/gameplay_modes.tres")
@@ -141,7 +142,6 @@ func _run() -> void:
 	check(await open("game"), "Play campaign")
 	var game = current_scene
 	game.set_process(false)
-	game._app_focused = true
 	game.elapsed_seconds = 0.0
 	var level: Dictionary = game._source_level.duplicate(true)
 	var first: String = str(level["targets"][0]["id"])
@@ -163,7 +163,7 @@ func _run() -> void:
 	for id in game.target_objects.keys():
 		if not game.found_objects.has(id):
 			game.target_objects[id].find_object()
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	var totals := STATS.totals(progress.statistics, "classic")
 	check(totals["wins"] == 1 and totals["found"] == 4 and totals["misses"] == 1 and totals["hints"] == 1, "Confirmed completion records resumed run once")
 	check(is_equal_approx(totals["search_seconds"], 15.0) and STATS.accuracy_text(totals) == "80.0%", "Resume and pause time correct")
@@ -176,7 +176,7 @@ func _run() -> void:
 	game.elapsed_seconds = 8
 	for id in game.target_objects.keys():
 		game.target_objects[id].find_object()
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(progress.star_count() == stars and STATS.totals(progress.statistics)["wins"] == 2, "Replay counts run, not additional stars")
 	check(progress.statistics["records"].size() == 1 and progress.statistics["records"].values()[0]["best_elapsed"] == 8.0, "Replay improves same record")
 	check(game.completion_overlay.personal_record_label.text == "New personal best!", "Personal best toast")
@@ -236,13 +236,13 @@ func _run() -> void:
 	game.elapsed_seconds = 12.0
 	for id in game.target_objects.keys():
 		game.target_objects[id].find_object()
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(STATS.totals(progress.statistics, "daily")["wins"] == 1 and progress.daily_data["history"].size() == 1, "Daily completion counted separately")
 	game._on_replay_requested()
 	game.elapsed_seconds = 9.0
 	for id in game.target_objects.keys():
 		game.target_objects[id].find_object()
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(STATS.totals(progress.statistics, "daily")["wins"] == 2 and progress.daily_data["history"].size() == 1, "Daily replay counts run but not extra day")
 	check(STATS.totals(progress.statistics, "classic")["wins"] == 2, "Daily does not pollute classic")
 	var daily_rows: Array = progress.statistics["records"].values().filter(func(r): return r["mode"] == "daily")
@@ -252,7 +252,7 @@ func _run() -> void:
 	var tutorial = current_scene
 	for id in tutorial.target_objects.keys():
 		tutorial.target_objects[id].find_object()
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(progress.statistics == persisted, "Practice does not count")
 	check(progress.reset_progress() and progress.statistics == STATS.empty(), "Reset clears in-memory stats")
 	check(save.load_progress()["statistics"] == STATS.empty() and save._read(PATH + ".bak")["statistics"] == STATS.empty(), "Reset clears primary and backup statistics")

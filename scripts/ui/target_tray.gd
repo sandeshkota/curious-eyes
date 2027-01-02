@@ -33,6 +33,14 @@ var _icon_size: int = 152
 var _font_size: int = 30
 var focused_id: String = ""
 var _authored_order: Array[String] = []
+const DISCOVERY = preload("res://resources/discovery_config.tres")
+var reduced_motion := false
+var active_discovery_id := ""
+var _discovery_tween: Tween
+var _discovery_generation := 0
+var _mode_next := ""
+var _mode_memorizing := false
+
 
 
 func _ready() -> void:
@@ -59,28 +67,91 @@ func populate(targets: Array) -> void:
 	tray_scroll.set_deferred("scroll_horizontal", 0)
 
 
-func mark_found(object_id: String) -> void:
+# Restore paths and direct setup calls remain instantaneous. The live game
+# opts into the presentation. A second rapid discovery settles the previous
+# cue, rather than allowing competing scrolls or a long queue of animations.
+func mark_found(object_id: String, animate: bool = false) -> void:
 	if not items.has(object_id):
 		push_warning("Tray item not found: " + object_id)
 		return
-
 	var item = items[object_id]
 	if item.is_found:
 		return
-	if focused_id == object_id:
-		focused_id = ""
+	settle_discovery()
+	_clear_focus()
+	var animate_item: bool = animate and DISCOVERY.enabled and DISCOVERY.tray_animation and not reduced_motion and item.visible and gameplay_mode != "memory" and DISCOVERY.tray_seconds() > 0.0
+	if not animate_item:
+		_finalize_found(object_id)
+		return
+	active_discovery_id = object_id
+	item.begin_discovery()
+	_discovery_generation += 1
+	_animate_discovery.call_deferred(object_id, _discovery_generation)
 
-	item.set_found(
-		found_display_mode == FoundDisplayMode.REMOVE,
-		found_opacity,
-		show_found_indicator
+
+func _animate_discovery(id: String, generation: int) -> void:
+	if not is_inside_tree() or generation != _discovery_generation or id != active_discovery_id:
+		return
+	# Allow a previously focused card to settle to its normal size first.
+	await get_tree().process_frame
+	if not is_inside_tree() or generation != _discovery_generation or id != active_discovery_id or not items.has(id):
+		return
+	var item = items[id]
+	if not is_instance_valid(item):
+		return
+	if DISCOVERY.tray_auto_reveal and item.visible:
+		tray_scroll.ensure_control_visible(item)
+	var seconds := maxf(0.0, float(DISCOVERY.checkmark_seconds))
+	var opacity := clampf(found_opacity, 0.0, 1.0)
+	_discovery_tween = create_tween()
+	_discovery_tween.set_parallel(true)
+	_discovery_tween.tween_property(item.object_icon, "modulate:a", opacity, seconds)
+	_discovery_tween.tween_property(item.object_name, "modulate:a", opacity, seconds)
+	if show_found_indicator:
+		_discovery_tween.tween_property(item.found_indicator, "modulate:a", 1.0, seconds)
+		_discovery_tween.tween_property(item.found_indicator, "scale", Vector2.ONE, seconds).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_discovery_tween.chain().tween_interval(maxf(0.0, float(DISCOVERY.checkmark_hold)))
+	_discovery_tween.finished.connect(func():
+		if generation == _discovery_generation and id == active_discovery_id:
+			_discovery_tween = null
+			active_discovery_id = ""
+			_finalize_found(id)
 	)
-	# Pending clues stay in authored order; completed ones accumulate at the far right.
+
+
+func _finalize_found(id: String) -> void:
+	if not items.has(id):
+		return
+	var item = items[id]
+	item.set_found(found_display_mode == FoundDisplayMode.REMOVE, found_opacity, show_found_indicator)
+	# Only move after the cue has finished. Never programmatically scroll
+	# after reordering; normal scrollbar clamping on a shorter row is OK.
 	tray_items.move_child(item, tray_items.get_child_count() - 1)
-	_keep_pending_in_view.call_deferred()
+	if gameplay_mode == "memory":
+		item.visible = _mode_memorizing
+	elif gameplay_mode == "sequential":
+		item.visible = id == _mode_next
+
+
+func settle_discovery() -> void:
+	_discovery_generation += 1
+	if _discovery_tween != null and _discovery_tween.is_valid():
+		_discovery_tween.kill()
+	_discovery_tween = null
+	var id := active_discovery_id
+	active_discovery_id = ""
+	if not id.is_empty():
+		_finalize_found(id)
+
+
+func set_reduced_motion(value: bool) -> void:
+	reduced_motion = value
+	if value:
+		settle_discovery()
 
 
 func reset_items() -> void:
+	settle_discovery()
 	focused_id = ""
 	for i in range(_authored_order.size()):
 		var item = items[_authored_order[i]]
@@ -91,6 +162,7 @@ func reset_items() -> void:
 
 
 func clear_items() -> void:
+	settle_discovery()
 	for child in tray_items.get_children():
 		tray_items.remove_child(child)
 		child.queue_free()
@@ -127,6 +199,8 @@ func configure_mode(mode: String, targets: Array) -> void:
 		tray_items.add_child(mode_message)
 
 func update_mode_clues(next: String, memorizing: bool) -> void:
+	_mode_next = next
+	_mode_memorizing = memorizing
 	if gameplay_mode == "memory":
 		if not memorizing and not focused_id.is_empty():
 			_clear_focus()
@@ -136,8 +210,7 @@ func update_mode_clues(next: String, memorizing: bool) -> void:
 			mode_message.visible = not memorizing
 	elif gameplay_mode == "sequential":
 		for id in items:
-			items[id].visible = id == next
-		tray_scroll.set_deferred("scroll_horizontal", 0)
+			items[id].visible = id == next or id == active_discovery_id
 
 func refresh_mode_contrast() -> void:
 	if gameplay_mode == "silhouette":
@@ -165,12 +238,3 @@ func _reveal_focused(id: String) -> void:
 	if id == focused_id and items.has(id) and items[id].visible:
 		tray_scroll.ensure_control_visible(items[id])
 
-func _keep_pending_in_view() -> void:
-	if gameplay_mode in ["memory", "sequential"]:
-		return
-	var end := 0.0
-	for item in items.values():
-		if not item.is_found and item.visible:
-			end = maxf(end, item.position.x + item.size.x)
-	if end > 0:
-		tray_scroll.scroll_horizontal = mini(tray_scroll.scroll_horizontal, maxi(0, ceili(end - tray_scroll.size.x)))

@@ -2,6 +2,8 @@ extends Control
 
 const UI_STYLE = preload("res://scripts/ui/ui_style.gd")
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
+const RELEASE = preload("res://scripts/core/release_info.gd")
+const UPDATE = preload("res://scripts/core/release_update.gd")
 const APP_INFO = preload("res://scripts/core/app_info.gd")
 const CONFIG = preload("res://resources/game_config.tres")
 const BRAND_MARK = preload("res://assets/ui/icons/brand_mark.png")
@@ -62,6 +64,18 @@ func _ready() -> void:
 	intro.add_child(_label("Look closer. Discover more.", 32, true))
 	version_label = _label(APP_INFO.version_text(), 28, true)
 	intro.add_child(version_label)
+	var release := RELEASE.manifest()
+	if RELEASE.installed_version() == str(release.get("version", "")):
+		var details := "Build " + str(RELEASE.build_number(release.get("build")))
+		if not str(release.get("release_date", "")).is_empty():
+			details += " · " + str(release["release_date"])
+		intro.add_child(_label(details, 26, true))
+	var release_notes := RELEASE.notes_text(release)
+	if not release_notes.is_empty():
+		var news := _card(outer)
+		news.add_child(_label("What's new", 38))
+		news.add_child(_label(release_notes, 29))
+	_build_updates(outer, release)
 	intro.add_child(_label("A calm hidden-object game for all ages. Find different objects in illustrated scenes, discover new worlds and play at your own pace.", 32))
 
 	var play := _card(outer)
@@ -166,3 +180,36 @@ func _on_created_by_pressed() -> void:
 		_show_error("Hidden settings enabled.")
 	else:
 		_show_error("Couldn't enable hidden settings. Try again.")
+
+func _build_updates(parent: VBoxContainer, data: Dictionary) -> void:
+	if not RELEASE.https_url(data.get("update_manifest_url", "")):
+		return
+	var card := _card(parent)
+	card.add_child(_label("Updates", 38))
+	var state := _label(UPDATE.latest_message, 28, true)
+	state.visible = not state.text.is_empty()
+	card.add_child(state)
+	var check := _button("Check for updates")
+	card.add_child(check)
+	var open_download := _button("Open download page")
+	var download: Variant = data.get("download_url", "")
+	open_download.visible = UPDATE.latest_available and RELEASE.https_url(download)
+	card.add_child(open_download)
+	open_download.pressed.connect(func():
+		if RELEASE.https_url(download):
+			OS.shell_open(str(download))
+	)
+	var checker := UPDATE.new()
+	add_child(checker)
+	check.pressed.connect(func():
+		check.disabled = true
+		state.text = "Checking…"
+		state.show()
+		checker.check()
+	)
+	checker.completed.connect(func(message: String, available: bool):
+		check.disabled = false
+		state.text = message
+		state.show()
+		open_download.visible = available and RELEASE.https_url(download)
+	)

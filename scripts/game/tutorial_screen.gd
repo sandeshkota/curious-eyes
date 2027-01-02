@@ -192,7 +192,7 @@ func _acknowledge_tutorial() -> void:
 
 
 func _on_skip_or_finish() -> void:
-	if _leaving or NavigationManager.is_navigating():
+	if not _lifecycle_active or _leaving or NavigationManager.is_navigating():
 		return
 	_acknowledge_tutorial()
 	_leave_practice(_continue_to_game)
@@ -200,7 +200,7 @@ func _on_skip_or_finish() -> void:
 
 # Back dismisses practice; the next Play should start the real game.
 func _on_back_pressed() -> void:
-	if _leaving or NavigationManager.is_navigating():
+	if not _lifecycle_active or _leaving or NavigationManager.is_navigating():
 		return
 	_acknowledge_tutorial()
 	_leave_practice(false)

@@ -17,6 +17,8 @@ const GAME_INSETS = Vector4(20, 20, 20, 24)
 var _layout_update_pending: bool = false
 const SAFE_LAYOUT = preload("res://scripts/ui/safe_layout.gd")
 const SCENE_ZOOM = preload("res://scripts/game/scene_zoom_controller.gd")
+const DISCOVERY = preload("res://resources/discovery_config.tres")
+const LIFECYCLE_CONFIG = preload("res://resources/lifecycle_config.tres")
 const COMFORT_CONFIG = preload("res://resources/game_config.tres")
 const STATS = preload("res://scripts/core/player_statistics.gd")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
@@ -81,8 +83,9 @@ var zoom_in_button: Button
 var zoom_out_button: Button
 var zoom_reset_button: Button
 var break_reminder: PanelContainer
-var _app_focused: bool = true
-var _app_paused: bool = false
+var _lifecycle_active: bool = true
+var _skip_resume_tick: bool = false
+var _checkpoint_retry_pending: bool = false
 var _exit_pending: bool = false
 var difficulty: Dictionary = {}
 var elapsed_seconds: float = 0.0
@@ -170,6 +173,9 @@ func _ready() -> void:
 		_on_retry_requested
 	)
 	
+	if is_instance_valid(NavigationManager.lifecycle):
+		NavigationManager.lifecycle.activity_changed.connect(_on_lifecycle_activity_changed)
+		_on_lifecycle_activity_changed(NavigationManager.lifecycle.is_active())
 	_load_selected_level.call_deferred()
 	
 
@@ -454,7 +460,7 @@ func _refresh_zoom_controls() -> void:
 
 
 func _on_object_found(object_id: String) -> void:
-	if _exit_pending or exit_confirmation.visible or is_level_completed or mode_failed or memory_remaining > 0:
+	if not _lifecycle_active or _exit_pending or exit_confirmation.visible or is_level_completed or mode_failed or memory_remaining > 0:
 		return
 
 	if found_objects.has(object_id) or not target_objects.has(object_id):
@@ -467,7 +473,7 @@ func _on_object_found(object_id: String) -> void:
 	SettingsManager.play_effect("found")
 	hint_controller.notify_object_found(object_id)
 
-	target_tray.mark_found(object_id)
+	target_tray.mark_found(object_id, true)
 	_sync_mode_ui()
 
 	top_bar.update_progress(
@@ -574,7 +580,7 @@ func _complete_level() -> void:
 			LevelManager.get_current_category_id()
 		)
 
-	await get_tree().create_timer(0.35).timeout
+	await get_tree().create_timer(DISCOVERY.completion_delay(SettingsManager.enabled("reduced_motion"))).timeout
 
 	if completed_session != level_session_id:
 		return
@@ -624,6 +630,8 @@ func _complete_level() -> void:
 
 
 func _on_replay_requested() -> void:
+	if not _lifecycle_active:
+		return
 
 	print("Replay requested")
 	if (is_level_completed or mode_failed) and not _flush_finished_attempt():
@@ -738,6 +746,7 @@ func _unload_level() -> void:
 
 
 func _reset_gameplay_state() -> void:
+	_settle_discovery_effects()
 
 	if is_instance_valid(break_reminder):
 		break_reminder.dismiss()
@@ -761,6 +770,7 @@ func _reset_gameplay_state() -> void:
 	mode_failed = false
 	mode_status.hide()
 	_checkpoint_age = 0.0
+	_checkpoint_retry_pending = false
 	_view_dirty = false
 	_view_idle = 0.0
 	_session_fingerprint = ""
@@ -792,6 +802,7 @@ func _reset_gameplay_state() -> void:
 
 
 func _show_loading_error() -> void:
+	_settle_discovery_effects()
 
 	if is_instance_valid(break_reminder):
 		break_reminder.dismiss()
@@ -809,9 +820,8 @@ func _show_loading_error() -> void:
 
 
 func _on_retry_requested() -> void:
-
-
-	_load_selected_level()
+	if _lifecycle_active:
+		_load_selected_level()
 
 
 func switch_level(
@@ -873,6 +883,8 @@ func switch_level(
 
 
 func _on_next_level_requested() -> void:
+	if not _lifecycle_active:
+		return
 
 	if not is_level_completed or mode_failed or not _mode_has_next():
 		return
@@ -1014,10 +1026,19 @@ func _reset_exit_controls() -> void:
 	exit_confirmation.hide()
 
 
+func _settle_discovery_effects() -> void:
+	if is_instance_valid(target_tray):
+		target_tray.settle_discovery()
+	for target in target_objects.values():
+		if is_instance_valid(target):
+			target.settle_discovery()
+
+
 func _on_back_pressed() -> void:
-	if _exit_pending or exit_confirmation.visible or NavigationManager.is_navigating():
+	if not _lifecycle_active or _exit_pending or exit_confirmation.visible or NavigationManager.is_navigating():
 		return
 
+	_settle_discovery_effects()
 	_exit_input_was_enabled = target_input_controller.input_enabled
 	target_input_controller.input_enabled = false
 	_refresh_zoom_controls()
@@ -1035,7 +1056,7 @@ func _on_back_pressed() -> void:
 
 
 func _on_exit_stay_pressed() -> void:
-	if _exit_pending or not exit_confirmation.visible:
+	if not _lifecycle_active or _exit_pending or not exit_confirmation.visible:
 		return
 
 	if _restart_confirming:
@@ -1057,7 +1078,7 @@ func _on_exit_stay_pressed() -> void:
 
 
 func _on_exit_leave_pressed() -> void:
-	if _exit_pending or NavigationManager.is_navigating() or not exit_confirmation.visible:
+	if not _lifecycle_active or _exit_pending or NavigationManager.is_navigating() or not exit_confirmation.visible:
 		return
 
 	if _restart_confirming:
@@ -1071,7 +1092,7 @@ func _on_exit_leave_pressed() -> void:
 
 
 func _leave_game() -> void:
-	if _exit_pending or NavigationManager.is_navigating():
+	if not _lifecycle_active or _exit_pending or NavigationManager.is_navigating():
 		return
 	if (is_level_completed or mode_failed or not daily_context.is_empty()) and not _flush_finished_attempt():
 		return
@@ -1116,7 +1137,7 @@ func _leave_game() -> void:
 # Only resolved gameplay taps reach this handler. The last successful
 # tap still receives feedback even when completion has disabled input.
 func _on_tap_feedback_processed(viewport_position: Vector2, selected_id: String) -> void:
-	if _exit_pending or exit_confirmation.visible or error_overlay.visible:
+	if not _lifecycle_active or _exit_pending or exit_confirmation.visible or error_overlay.visible:
 		return
 	if is_level_completed and selected_id.is_empty():
 		return
@@ -1147,6 +1168,7 @@ func _apply_player_preferences() -> void:
 	back_button.add_theme_font_size_override("font_size", profile["back"])
 	mode_status.add_theme_font_size_override("font_size", profile["status"])
 	hint_button.add_theme_font_size_override("font_size", profile["subtitle"])
+	target_tray.set_reduced_motion(reduce)
 	target_tray.apply_comfort(SettingsManager.enabled("large_clues"), clearer, int(profile["icon"]), int(profile["clue_font"]))
 	_queue_compact_layout()
 	for target in target_objects.values():
@@ -1177,7 +1199,12 @@ func _build_break_reminder() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(break_reminder):
 		return
-	var available: bool = _app_focused and not _app_paused and not mode_failed and (
+	if _skip_resume_tick:
+		# The first engine frame after an interruption can contain a large
+		# delta. Neither countdown nor search time may include that gap.
+		_skip_resume_tick = false
+		return
+	var available: bool = _lifecycle_active and not mode_failed and (
 		not current_level.is_empty() and not _exit_pending and not is_level_completed
 		and not exit_confirmation.visible and not completion_overlay.visible
 		and not error_overlay.visible and not NavigationManager.is_navigating()
@@ -1201,25 +1228,37 @@ func _process(delta: float) -> void:
 		_checkpoint_age += maxf(delta, 0.0)
 		if _view_dirty:
 			_view_idle += maxf(delta, 0.0)
-		if (_view_dirty and _view_idle >= 0.5 and not target_input_controller.is_gesture_active()) or _checkpoint_age >= float(COMFORT_CONFIG.session_checkpoint_seconds):
-			_checkpoint_session()
+		var interval := clampf(float(COMFORT_CONFIG.get("session_checkpoint_seconds")), 2.0, 60.0)
+		if _checkpoint_retry_pending:
+			interval = minf(interval, clampf(float(LIFECYCLE_CONFIG.get("save_retry_seconds")), 1.0, 30.0))
+		if (_view_dirty and not _checkpoint_retry_pending and _view_idle >= 0.5 and not target_input_controller.is_gesture_active()) or _checkpoint_age >= interval:
+			_checkpoint_session(false, true)
 
 
-func _notification(what: int) -> void:
-	match what:
-		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			if _app_focused:
-				_app_focused = false
-				_checkpoint_session()
-		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
-			_app_focused = true
-		NOTIFICATION_APPLICATION_PAUSED:
-			_app_paused = true
-			_checkpoint_session()
-		NOTIFICATION_WM_CLOSE_REQUEST:
-			_checkpoint_session()
-		NOTIFICATION_APPLICATION_RESUMED:
-			_app_paused = false
+func _on_lifecycle_activity_changed(value: bool) -> void:
+	if _lifecycle_active == value:
+		return
+	_lifecycle_active = value
+	target_input_controller.lifecycle_blocked = not value
+	if not value:
+		_settle_discovery_effects()
+		tap_feedback_controller.clear_feedback()
+		hint_controller.clear_hint()
+		target_input_controller.cancel_gesture()
+	else:
+		_skip_resume_tick = true
+	_sync_mode_ui()
+
+
+func checkpoint_for_lifecycle() -> bool:
+	# Include elapsed-only attempts and misses, but do not invent a fresh
+	# session for a level that never started. Existing disk-save policy wins.
+	return _checkpoint_session(false, true)
+
+
+func _input(_event: InputEvent) -> void:
+	if not _lifecycle_active:
+		get_viewport().set_input_as_handled()
 
 
 # --------------------------------------------------
@@ -1308,12 +1347,12 @@ func _supports_sessions() -> bool:
 	return bool(COMFORT_CONFIG.unfinished_sessions_enabled)
 
 
-func _checkpoint_session(force: bool = false) -> bool:
+func _checkpoint_session(force: bool = false, capture_elapsed: bool = false) -> bool:
 	if not _session_enabled or _restoring_session or current_level.is_empty() or is_level_completed or mode_failed or error_overlay.visible:
 		return true
 	# Avoid creating an unfinished session for a level merely opened and
 	# immediately abandoned. Explicit Save & exit can save even a fresh level.
-	if daily_context.is_empty() and gameplay_mode == "classic" and int(mode_rules.get("time_limit_seconds", 0)) == 0 and int(mode_rules.get("miss_limit", 0)) == 0 and not force and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
+	if daily_context.is_empty() and gameplay_mode == "classic" and int(mode_rules.get("time_limit_seconds", 0)) == 0 and int(mode_rules.get("miss_limit", 0)) == 0 and not force and (not capture_elapsed or elapsed_seconds <= 0.0) and misses == 0 and found_objects.is_empty() and hint_controller.hints_used == 0 and scene_zoom.zoom_factor <= 1.0001 and not ProgressManager.unfinished.has(current_level["id"]):
 		_checkpoint_age = 0.0
 		_view_dirty = false
 		return true
@@ -1326,6 +1365,7 @@ func _checkpoint_session(force: bool = false) -> bool:
 	if force and ok:
 		ok = ProgressManager.flush_progress()
 	_checkpoint_age = 0.0
+	_checkpoint_retry_pending = not ok
 	_view_idle = 0.0
 	_view_dirty = false
 	return ok
@@ -1374,7 +1414,7 @@ func _show_pause_menu() -> void:
 
 
 func _request_restart() -> void:
-	if not exit_confirmation.visible or _exit_pending or not _session_enabled:
+	if not _lifecycle_active or not exit_confirmation.visible or _exit_pending or not _session_enabled:
 		return
 	_restart_confirming = true
 	exit_title.text = "Restart this level?"
@@ -1430,7 +1470,7 @@ func _sync_mode_ui() -> void:
 	if memorizing:
 		target_input_controller.input_enabled = false
 	for id in target_objects:
-		target_objects[id].discovery_enabled = not memorizing and not mode_failed and (gameplay_mode != "sequential" or next == id)
+		target_objects[id].discovery_enabled = _lifecycle_active and not memorizing and not mode_failed and (gameplay_mode != "sequential" or next == id)
 	target_tray.update_mode_clues(next, memorizing)
 	_refresh_mode_status()
 	_refresh_hint_button()
@@ -1474,6 +1514,7 @@ func _fail_mode(message: String) -> void:
 	if mode_failed or is_level_completed or current_level.is_empty():
 		return
 	mode_failed = true
+	_settle_discovery_effects()
 	target_input_controller.input_enabled = false
 	target_input_controller.cancel_gesture()
 	hint_controller.clear_hint()
@@ -1546,7 +1587,7 @@ func _update_compact_layout() -> void:
 	_fit_scene.call_deferred()
 
 func _open_worlds() -> void:
-	if not is_level_completed or _exit_pending or NavigationManager.is_navigating():
+	if not _lifecycle_active or not is_level_completed or _exit_pending or NavigationManager.is_navigating():
 		return
 	if not _flush_finished_attempt():
 		return

@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 var passed := 0
 var failed := 0
@@ -81,13 +82,13 @@ func _run() -> void:
 	check(settings.set_volume("sound_effects", 0.0) and not manager.play_effect("reward"), "Zero effects volume is silent")
 	settings.set_volume("music", 0.25)
 	settings.set_volume("sound_effects", 0.45)
-	manager._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(manager.music_player.stream_paused and not manager.play_effect("reward"), "Background pauses audio and blocks effects")
-	manager._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
 	check(manager.music_player.playing and not manager.music_player.stream_paused, "Foreground resumes music")
-	manager._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	check(manager.music_player.stream_paused, "App pause pauses music")
-	manager._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
 	check(not manager.music_player.stream_paused, "App resume restores music")
 	var old_track: AudioStream = manager.music_player.stream
 	check(nav.navigate_to_root("home"), "Home navigation")
@@ -125,7 +126,7 @@ func _run() -> void:
 	manager._last_effect_time = Time.get_ticks_msec() - 100
 	for id in ["book_01", "egg_01", "spoon_01"]:
 		game.target_objects[id].find_object()
-	await create_timer(0.5).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(events.has("complete") or events.has("reward"), "Completion routes appropriate milestone cue")
 	check(not (events.has("complete") and events.has("reward")), "Completion and reward never layered")
 	# Optional category-specific soundtrack selection; preserve default on other screens.

@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 ## Step 80 regression checks with real screen trees and isolated fixture saves.
 var passed := 0
 var failed := 0
@@ -153,10 +154,12 @@ func _run() -> void:
 	await settle()
 	check(not item.clue_focused and tray.items[second].clue_focused, "Only one clue focused at a time")
 	game.target_objects[second].find_object()
+	await create_timer(DISCOVERY_TIMING.tray_seconds() + 0.15).timeout
 	await settle()
 	check(order(tray)[-1] == second and tray.focused_id.is_empty(), "Found clue moves to far right and loses focus")
 	check(is_equal_approx(tray.items[second].object_icon.modulate.a, 0.20) and is_equal_approx(tray.items[second].object_name.modulate.a, 0.20) and tray.items[second].found_indicator.modulate.a == 1, "Found clues dim, checkmarks remain visible")
 	game.target_objects[first].find_object()
+	await create_timer(DISCOVERY_TIMING.tray_seconds() + 0.15).timeout
 	await settle()
 	check(order(tray)[0] == third and order(tray)[-2] == second and order(tray)[-1] == first, "Pending order preserved, found items accumulate at end")
 	tray.reset_items()
@@ -199,7 +202,7 @@ func _run() -> void:
 	check(game.top_bar.level_number.text == "Level 1", "Second category HUD starts at level 1")
 	for target in game.target_objects.values():
 		target.find_object()
-	await create_timer(0.6).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(game.is_level_completed and game.completion_overlay.categories_button.visible and game.completion_overlay.replay_button.visible, "Final level offers Explore Worlds and Replay")
 	game.completion_overlay.categories_button.pressed.emit()
 	await settle()

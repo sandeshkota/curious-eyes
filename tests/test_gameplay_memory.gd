@@ -1,5 +1,6 @@
 
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 const GAME_SCREEN_PATH = \
 	"res://scenes/game/game_screen.tscn"
@@ -86,7 +87,7 @@ func _run_tests() -> void:
 		await process_frame
 		await process_frame
 
-	await create_timer(0.6).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 
 	var baseline := _capture_metrics()
 
@@ -174,7 +175,7 @@ func _run_tests() -> void:
 
 	# Allow pending callbacks and deletion to settle.
 
-	await create_timer(0.6).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 
 	await process_frame
 	await process_frame

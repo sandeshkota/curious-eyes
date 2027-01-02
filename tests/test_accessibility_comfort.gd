@@ -176,14 +176,15 @@ func _run() -> void:
 
 	# Safe reminder timing, including a held gesture and background pause.
 	game.break_reminder.elapsed_seconds = 0.0
-	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	game._process(game.break_reminder.interval_seconds)
 	check(is_zero_approx(game.break_reminder.elapsed_seconds) and not game.break_reminder.visible, "Reminder ignores background time")
-	game._notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
-	game._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_FOCUS_IN)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 	game._process(game.break_reminder.interval_seconds)
 	check(is_zero_approx(game.break_reminder.elapsed_seconds), "Reminder ignores paused time")
-	game._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	root.get_node("NavigationManager").lifecycle.handle_notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	game._process(0.0) # Discard the first frame after foregrounding.
 	game.target_input_controller.input_enabled = false
 	game._process(game.break_reminder.interval_seconds)
 	check(is_zero_approx(game.break_reminder.elapsed_seconds), "Reminder ignores disabled gameplay")

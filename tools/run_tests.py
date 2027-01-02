@@ -16,7 +16,8 @@ LOG_DIR = PROJECT_ROOT / "build" / "test_logs"
 FIXTURES = PROJECT_ROOT / "tools" / "level_editor" / "test_fixtures"
 
 GODOT = (
-    shutil.which("godot")
+    os.environ.get("GODOT_BIN")
+    or shutil.which("godot")
     or shutil.which("godot4")
     or "/Applications/Godot.app/Contents/MacOS/Godot"
 )

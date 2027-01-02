@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 var modes = load("res://resources/gameplay_modes.tres")
 const CODEC = preload("res://scripts/core/session_codec.gd")
@@ -57,7 +58,6 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	await process_frame
-	game._app_focused = true
 	game.set_process(false)
 	var level: Dictionary = game._source_level.duplicate(true)
 	check(game.gameplay_mode == "classic" and game.total_targets == 4 and not game.mode_status.visible, "Classic layout unchanged")
@@ -115,6 +115,7 @@ func _run() -> void:
 	game._on_hint_pressed()
 	check(game.hint_controller.active_target_id == first and game.hint_controller.remaining_hints() == 0, "Sequential hints target next object only")
 	game.target_objects[first].find_object()
+	await create_timer(DISCOVERY_TIMING.tray_seconds() + 0.15).timeout
 	check(game.target_tray.items[second].visible and not game.target_tray.items[first].visible, "Next clue appears after correct discovery")
 	row = progress.session_for(level, "sequential")
 	check(row.get("found", []) == [first], "Sequential checkpoint contains correct prefix")
@@ -158,7 +159,7 @@ func _run() -> void:
 	game._apply_validated_level(level, {}, "word")
 	for id in game.target_objects.keys():
 		game.target_objects[id].find_object()
-	await create_timer(0.4).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(game.is_level_completed and not progress.is_completed("level_001"), "Mode can complete without campaign credit")
 	check(progress.mode_completed("level_001", "word") and progress.mode_results["word"]["badge_earned"], "Mode achievement and record earned")
 	var result: Dictionary = progress.mark_completed_with_rewards("everyday_world", "level_001", "word", {"elapsed": 1.0, "misses": 0})

@@ -19,6 +19,10 @@ const MODAL_CARD = preload("res://scripts/ui/modal_card.gd")
 @export_file("*.png", "*.webp", "*.jpg", "*.jpeg") var home_background_path: String = "res://assets/backgrounds/garden_001.png"
 const LEVEL_PREVIEW = preload("res://scripts/ui/level_preview.gd")
 const CONFIG = preload("res://resources/game_config.tres")
+const RELEASE = preload("res://scripts/core/release_info.gd")
+const UPDATE = preload("res://scripts/core/release_update.gd")
+var release_popup: Control
+var update_button: Button
 const APP_INFO = preload("res://scripts/core/app_info.gd")
 const REWARD_CATALOG = preload("res://scripts/core/reward_catalog.gd")
 
@@ -88,6 +92,7 @@ func _ready() -> void:
 	tutorial_button.pressed.connect(_on_tutorial_pressed)
 	about_button.pressed.connect(_on_about_pressed)
 
+	_release_ready.call_deferred()
 	print("Home Screen initialized")
 
 
@@ -109,13 +114,13 @@ func _configure_buttons() -> void:
 
 func _configure_footer() -> void:
 
-	version_label.visible = OS.is_debug_build()
+	version_label.visible = OS.is_debug_build() or RELEASE.is_production()
 	version_label.text = APP_INFO.version_text()
 
 
 func _on_play_pressed() -> void:
 
-	if _is_starting_game or close_popup.visible:
+	if _is_starting_game or close_popup.visible or _release_notice_open():
 		return
 
 	if NavigationManager.is_navigating():
@@ -239,7 +244,7 @@ func _apply_visual_style() -> void:
 
 func _on_explore_pressed() -> void:
 
-	if _is_starting_game or close_popup.visible:
+	if _is_starting_game or close_popup.visible or _release_notice_open():
 		return
 
 	if NavigationManager.is_navigating():
@@ -271,7 +276,7 @@ func _on_explore_pressed() -> void:
 		status_label.show()
 
 func _on_settings_pressed() -> void:
-	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+	if _release_notice_open() or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_SETTINGS):
 		status_label.text = "Couldn't open settings. Try again!"
@@ -279,7 +284,7 @@ func _on_settings_pressed() -> void:
 
 
 func _on_rewards_pressed() -> void:
-	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not REWARD_CATALOG.enabled():
+	if _release_notice_open() or close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not REWARD_CATALOG.enabled():
 		return
 	_clear_status()
 	rewards_button.disabled = true
@@ -290,7 +295,7 @@ func _on_rewards_pressed() -> void:
 
 
 func _on_tutorial_pressed() -> void:
-	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
+	if _release_notice_open() or close_popup.visible or _is_starting_game or NavigationManager.is_navigating() or not bool(CONFIG.get("tutorial_enabled")):
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to_tutorial(false):
@@ -299,7 +304,7 @@ func _on_tutorial_pressed() -> void:
 
 
 func _on_about_pressed() -> void:
-	if close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+	if _release_notice_open() or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_ABOUT):
@@ -376,7 +381,7 @@ func _build_exit_option() -> void:
 	close_popup.dismissed.connect(func(): close_app_button.grab_focus())
 
 func _request_close() -> void:
-	if NavigationManager.is_navigating() or _is_starting_game:
+	if _release_notice_open() or NavigationManager.is_navigating() or _is_starting_game:
 		return
 	if OS.has_feature("web"):
 		# A browser cannot reliably close a tab it did not create.
@@ -390,9 +395,15 @@ func _confirm_close() -> void:
 	if OS.has_feature("web"):
 		close_popup.dismiss()
 		return
+	if is_instance_valid(NavigationManager.lifecycle) and not NavigationManager.lifecycle.save_before_exit():
+		close_popup.title_label.text = "Couldn't save. Please try again."
+		return
 	get_tree().quit()
 
 func handle_system_back() -> void:
+	if is_instance_valid(release_popup) and release_popup.visible:
+		release_popup.dismiss()
+		return
 	if close_popup.visible:
 		close_popup.dismiss()
 	else:
@@ -419,7 +430,7 @@ func _refresh_daily_button() -> void:
 
 
 func _on_daily_pressed() -> void:
-	if not DAILY.CONFIG.enabled or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+	if _release_notice_open() or not DAILY.CONFIG.enabled or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_DAILY):
@@ -450,9 +461,69 @@ func _build_statistics_option() -> void:
 
 
 func _on_statistics_pressed() -> void:
-	if not STATS.CONFIG.get("enabled") or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
+	if _release_notice_open() or not STATS.CONFIG.get("enabled") or close_popup.visible or _is_starting_game or NavigationManager.is_navigating():
 		return
 	_clear_status()
 	if not NavigationManager.navigate_to(NavigationManager.SCREEN_STATISTICS):
 		status_label.text = "Couldn't open My Stats. Try again!"
 		status_label.show()
+
+# Release metadata is independent of player progress and backup files.
+func _release_ready() -> void:
+	if not is_inside_tree():
+		return
+	var data := RELEASE.manifest()
+	if RELEASE.is_production() and not RELEASE.notice_shown:
+		var previous := RELEASE.load_seen()
+		if RELEASE.should_show(data, previous):
+			RELEASE.notice_shown = true
+			release_popup = MODAL_CARD.new()
+			add_child(release_popup)
+			release_popup.title_label.text = "What's new · " + str(data["version"])
+			var notes := Label.new()
+			notes.text = RELEASE.notes_text(data)
+			notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			notes.add_theme_font_size_override("font_size", 32)
+			var scroll := ScrollContainer.new()
+			scroll.custom_minimum_size.y = minf(420.0, maxf(180.0, get_viewport_rect().size.y * 0.30))
+			scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			notes.custom_minimum_size.x = minf(680.0, maxf(300.0, get_viewport_rect().size.x - 200))
+			notes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			scroll.add_child(notes)
+			release_popup.add_content(scroll)
+			release_popup.cancel_button.hide()
+			release_popup.action_button.text = "Got it"
+			release_popup.action_button.pressed.connect(release_popup.dismiss)
+			release_popup.dismissed.connect(func(): RELEASE.record_seen(data))
+			release_popup.show_card()
+			release_popup.action_button.grab_focus()
+		elif previous.is_empty() or RELEASE.remote_is_newer(data, previous):
+			RELEASE.record_seen(data)
+	if not RELEASE.https_url(data.get("update_manifest_url", "")):
+		return
+	if UPDATE.latest_available:
+		_show_update_notice(UPDATE.latest_message, true)
+	if data.get("auto_check_updates", false) and not UPDATE.auto_attempted and RELEASE.is_production():
+		UPDATE.auto_attempted = true
+		var checker := UPDATE.new()
+		add_child(checker)
+		checker.completed.connect(_show_update_notice)
+		checker.check()
+
+
+func _show_update_notice(message: String, available: bool) -> void:
+	if not available:
+		return
+	# A non-blocking link to the existing About page, never an auto-download.
+	if not is_instance_valid(update_button):
+		update_button = Button.new()
+		update_button.flat = true
+		update_button.add_theme_font_size_override("font_size", 24)
+		update_button.pressed.connect(_on_about_pressed)
+		version_label.get_parent().add_child(update_button)
+	version_label.hide()
+	update_button.text = message
+	update_button.accessibility_name = message + " Open About"
+
+func _release_notice_open() -> bool:
+	return is_instance_valid(release_popup) and release_popup.visible

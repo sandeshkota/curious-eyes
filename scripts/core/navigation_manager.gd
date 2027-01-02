@@ -39,6 +39,7 @@ const SCREEN_SETTINGS: String = "settings"
 const SCREEN_REWARDS: String = "rewards"
 const SCREEN_TUTORIAL: String = "tutorial"
 const SCREEN_ABOUT: String = "about"
+const SCREEN_BACKUP: String = "backup"
 const SCREEN_STATISTICS: String = "statistics"
 const SCREEN_DAILY: String = "daily"
 var _daily_request: Dictionary = {}
@@ -63,7 +64,8 @@ var _screen_paths: Dictionary = {
 	SCREEN_TUTORIAL: "res://scenes/game/tutorial_screen.tscn",
 	SCREEN_ABOUT: "res://scenes/menus/about_screen.tscn",
 	SCREEN_DAILY: "res://scenes/menus/daily_challenge_screen.tscn",
-	SCREEN_STATISTICS: "res://scenes/menus/statistics_screen.tscn"
+	SCREEN_STATISTICS: "res://scenes/menus/statistics_screen.tscn",
+	SCREEN_BACKUP: "res://scenes/menus/backup_screen.tscn"
 }
 
 var _current_screen_id: String = ""
@@ -77,7 +79,13 @@ var _pending_screen_id: String = ""
 var _navigation_started: int = -1
 var _pending_mode: NavigationMode = NavigationMode.FORWARD
 
+const LIFECYCLE = preload("res://scripts/core/app_lifecycle.gd")
+var lifecycle: Node
+
 func _ready() -> void:
+	lifecycle = LIFECYCLE.new()
+	lifecycle.name = "AppLifecycle"
+	add_child(lifecycle)
 	# Android system Back must never bypass our gameplay/exit confirmation.
 	get_tree().quit_on_go_back = false
 
@@ -587,7 +595,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 func handle_back_request() -> bool:
-	if _is_navigating:
+	if (is_instance_valid(lifecycle) and not lifecycle.is_active()) or _is_navigating:
 		return true
 	var screen := get_tree().current_scene
 	if screen == null:

@@ -22,10 +22,6 @@ const CATEGORY_CARD_SCENE = preload("res://scenes/components/category_card.tscn"
 
 
 func _ready() -> void:
-	var mode_selector = preload("res://scripts/ui/mode_selector.gd").new()
-	$MainMargin/MainLayout.add_child(mode_selector)
-	$MainMargin/MainLayout.move_child(mode_selector, $MainMargin/MainLayout/CategoryScroll.get_index())
-	mode_selector.mode_changed.connect(populate_categories)
 	SAFE_LAYOUT.bind(self, $MainMargin)
 	_apply_visual_style()
 	_build_code_entry()

@@ -30,9 +30,19 @@ var visibility_samples: Dictionary = {}
 const CONFIG = preload("res://resources/game_config.tres")
 
 var zoom_controller: RefCounted
-var input_enabled: bool = true:
+# Temporary lifecycle blocking is orthogonal to a game's logical input
+# request (memory preview, completion, pause menu, loading errors).
+var _input_requested: bool = true
+var lifecycle_blocked: bool = false:
 	set(value):
-		input_enabled = value
+		lifecycle_blocked = value
+		if value:
+			cancel_gesture()
+var input_enabled: bool:
+	get:
+		return _input_requested and not lifecycle_blocked
+	set(value):
+		_input_requested = value
 		if not value:
 			cancel_gesture()
 
@@ -100,6 +110,8 @@ func _notification(what: int) -> void:
 # Start gameplay gestures only after GUI controls have had a chance to
 # consume input. Once captured, receive motion/releases even over the HUD.
 func _input(event: InputEvent) -> void:
+	if lifecycle_blocked:
+		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
 			_observed_touches[event.index] = true
@@ -244,6 +256,8 @@ func _consume() -> void:
 var allowed_target_id: String = ""
 
 func _resolve_tap(tap_position: Vector2, is_touch: bool) -> void:
+	if lifecycle_blocked:
+		return
 	var target = _find_exact_target(tap_position)
 	if target == null and adaptive_touch_enabled and (is_touch or enable_mouse_tolerance):
 		target = _find_adaptive_target(tap_position)

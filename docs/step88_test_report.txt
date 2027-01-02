@@ -1,0 +1,68 @@
+Curious Eyes Step 88 — Godot 4.8 isolated regression
+
+==============================================================================
+CONSOLIDATED TEST REPORT
+==============================================================================
+
+Test Suite                      Passed  Failed   Total      Time    Status
+--------------------------------------------------------------------------
+accessibility_comfort               67       0      67     4.83s      PASS
+app_lifecycle                       80       0      80     6.22s      PASS
+audio_system                        50       0      50     3.33s      PASS
+backup_restore                      65       0      65     2.46s      PASS
+branding                            26       0      26     1.96s      PASS
+category_completion                 32       0      32    11.81s      PASS
+category_selection                  38       0      38     3.42s      PASS
+daily_challenges                    80       0      80     5.55s      PASS
+difficulty_sessions                 73       0      73     4.52s      PASS
+discovery_presentation              32       0      32     5.79s      PASS
+editor_rotation                     18       0      18     2.72s      PASS
+gameplay_async                      36       0      36     4.75s      PASS
+gameplay_back                       36       0      36     4.41s      PASS
+gameplay_back_layout                23       0      23     4.06s      PASS
+gameplay_lifecycle                  42       0      42     3.76s      PASS
+gameplay_memory                     12       0      12    19.32s      PASS
+gameplay_modes                      53       0      53     4.39s      PASS
+gameplay_progression                48       0      48    15.74s      PASS
+gameplay_zoom                       36       0      36     2.15s      PASS
+hint_system                         87       0      87     6.16s      PASS
+home_screen                         48       0      48     8.63s      PASS
+level_loader                        17       0      17     1.96s      PASS
+level_selection                     38       0      38     2.52s      PASS
+level_validator                     19       0      19     1.77s      PASS
+mobile_presentation                 42       0      42     9.47s      PASS
+multi_level                         68       0      68    12.31s      PASS
+navigation_manager                  56       0      56     3.88s      PASS
+onboarding_about                    65       0      65     9.16s      PASS
+performance                         35       0      35     2.61s      PASS
+persistent_progress                 16       0      16     0.97s      PASS
+player_settings                     20       0      20     2.50s      PASS
+player_statistics                   87       0      87     8.61s      PASS
+registry_validator                  14       0      14     0.70s      PASS
+release_metadata                    28       0      28     1.12s      PASS
+replay_layout                       43       0      43     2.75s      PASS
+reset_saved_progress                34       0      34     1.24s      PASS
+rewards                            116       0     116     7.92s      PASS
+scene_decorations                   34       0      34     2.17s      PASS
+tap_feedback                        55       0      55     3.53s      PASS
+target_validator                    26       0      26     1.06s      PASS
+ui_refinement                       59       0      59     8.78s      PASS
+world_access_back                   43       0      43     4.11s      PASS
+--------------------------------------------------------------------------
+TOTAL                             1897       0    1897
+
+Test suites passed : 42/42
+Test suites failed : 0
+Assertions passed  : 1897
+Assertions failed  : 0
+Assertions reported: 1897
+Script errors      : 0
+Execution time     : 236.01 seconds
+Assertion pass rate: 100.00%
+
+OVERALL RESULT: PASS
+==============================================================================
+
+Additional validation: 12 release-tool unit tests, 8 asset pipeline and 8 launcher tests passed.
+Godot pack-only export verified (269 entries): runtime manifest and registry included; dev directories and release build config excluded.
+Actual signed Android builds, Web export and CI deployment require your own presets, secrets, shell, and templates.

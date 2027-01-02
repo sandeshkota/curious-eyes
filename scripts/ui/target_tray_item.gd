@@ -20,6 +20,8 @@ var _clearer: bool = false
 var _tap_down: bool = false
 var _tap_start: Vector2 = Vector2.ZERO
 const FOCUS_GROW = 12
+const DISCOVERY = preload("res://resources/discovery_config.tres")
+var discovery_highlight := false
 var _base_minimum: Vector2
 var _base_icon_size: Vector2
 var _base_font: int
@@ -108,12 +110,40 @@ func configure(data: Dictionary) -> void:
 	reset_display()
 
 
+func begin_discovery() -> void:
+	is_found = true
+	set_clue_focused(false)
+	accessibility_name = object_name.text + ", found"
+	discovery_highlight = true
+	object_icon.modulate = Color.WHITE
+	object_name.modulate = Color.WHITE
+	found_indicator.modulate = Color(1, 1, 1, 0)
+	found_indicator.pivot_offset = found_indicator.size * 0.5
+	found_indicator.scale = Vector2.ONE * 0.65
+	queue_redraw()
+
+
+func _draw() -> void:
+	if discovery_highlight:
+		# Paint a contrast edge inside the existing card, without changing its
+		# minimum size or causing the whole row to shift during animation.
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0, 0, 0, 0)
+		box.border_color = DISCOVERY.tray_highlight
+		box.set_border_width_all(5)
+		box.set_corner_radius_all(16)
+		draw_style_box(box, Rect2(Vector2(2, 2), size - Vector2(4, 4)))
+
+
 func set_found(
 	remove_item: bool,
 	found_opacity: float,
 	show_indicator: bool
 ) -> void:
 	is_found = true
+	discovery_highlight = false
+	found_indicator.scale = Vector2.ONE
+	queue_redraw()
 	set_clue_focused(false)
 	accessibility_name = object_name.text + ", found"
 
@@ -138,6 +168,9 @@ func set_found(
 
 
 func reset_display() -> void:
+	discovery_highlight = false
+	found_indicator.scale = Vector2.ONE
+	queue_redraw()
 	is_found = false
 	set_clue_focused(false)
 	accessibility_name = object_name.text + ", not found"

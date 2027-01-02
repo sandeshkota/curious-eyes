@@ -1,5 +1,6 @@
 
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 const GAME_SCREEN_PATH = \
 	"res://scenes/game/game_screen.tscn"
@@ -197,7 +198,7 @@ func _test_pending_completion() -> void:
 
 	# Wait longer than the original completion delay.
 
-	await create_timer(0.6).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 
 	_check(
 		not game.completion_overlay.visible,
@@ -247,7 +248,7 @@ func _test_overlay_initialisation() -> void:
 
 	await process_frame
 	await process_frame
-	await create_timer(0.4).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 
 	_check(
 		loaded,
@@ -299,7 +300,7 @@ func _test_overlay_animation() -> void:
 		LEVEL_ID
 	)
 
-	await create_timer(0.4).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 
 	_check(
 		loaded,

@@ -1,0 +1,55 @@
+CURIOUS EYES — STEP 86 REGRESSION REPORT
+Godot 4.8, isolated test fixtures
+
+Full run: 38/39 suites passed; rewards fixture needed to remove its own recovery directory.
+After fixture-only correction, backup_restore and rewards were rerun and both passed.
+The table below combines the initial passing suites with the final rerun results.
+
+Suite                              Passed   Failed    Total   Status
+--------------------------------------------------------------------
+accessibility_comfort                  67        0       67     PASS
+audio_system                           50        0       50     PASS
+backup_restore                         65        0       65     PASS
+branding                               26        0       26     PASS
+category_completion                    32        0       32     PASS
+category_selection                     38        0       38     PASS
+daily_challenges                       80        0       80     PASS
+difficulty_sessions                    73        0       73     PASS
+editor_rotation                        18        0       18     PASS
+gameplay_async                         36        0       36     PASS
+gameplay_back                          36        0       36     PASS
+gameplay_back_layout                   23        0       23     PASS
+gameplay_lifecycle                     42        0       42     PASS
+gameplay_memory                        12        0       12     PASS
+gameplay_modes                         53        0       53     PASS
+gameplay_progression                   48        0       48     PASS
+gameplay_zoom                          36        0       36     PASS
+hint_system                            87        0       87     PASS
+home_screen                            48        0       48     PASS
+level_loader                           17        0       17     PASS
+level_selection                        38        0       38     PASS
+level_validator                        19        0       19     PASS
+mobile_presentation                    42        0       42     PASS
+multi_level                            68        0       68     PASS
+navigation_manager                     56        0       56     PASS
+onboarding_about                       65        0       65     PASS
+performance                            35        0       35     PASS
+persistent_progress                    16        0       16     PASS
+player_settings                        20        0       20     PASS
+player_statistics                      87        0       87     PASS
+registry_validator                     14        0       14     PASS
+replay_layout                          43        0       43     PASS
+reset_saved_progress                   34        0       34     PASS
+rewards                               116        0      116     PASS
+scene_decorations                      34        0       34     PASS
+tap_feedback                           55        0       55     PASS
+target_validator                       26        0       26     PASS
+ui_refinement                          59        0       59     PASS
+world_access_back                      43        0       43     PASS
+--------------------------------------------------------------------
+TOTAL                                1757        0     1757     PASS
+
+Suites passing across the two runs: 39/39
+Assertions passing: 1757/1757
+Script errors: 0 (both runs)
+Physical device and deployed browser file dialogs: manual testing required.

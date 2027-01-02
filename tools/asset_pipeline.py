@@ -16,8 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE_EXT = {".png", ".webp", ".jpg", ".jpeg"}
 TEXT_EXT = {".gd", ".tscn", ".tres", ".res", ".json", ".godot", ".cfg", ".gdshader", ".ini"}
-DEV_EXCLUDES = ("tools/level_editor/*", "tools/*", "tests/*", "docs/*", "build/*", "assets/previews/manifest.json")
-DEV_DIRS = {".godot", ".git", ".venv", "venv", "build", "tools", "tests", "docs", "__pycache__", "node_modules"}
+DEV_EXCLUDES = ("tools/level_editor/*", "tools/*", "tests/*", "docs/*", "build/*", "assets/previews/manifest.json", "resources/release_build.json", ".github/*", "android/*", "*.keystore", "*.jks", "*.p12", "*.pem", "*.key", ".env", ".env.*", "export_credentials.cfg")
+DEV_DIRS = {".godot", ".git", ".github", ".venv", "venv", "build", "tools", "tests", "docs", "__pycache__", "node_modules"}
 MANIFEST = "assets/previews/manifest.json"
 
 
@@ -355,6 +355,8 @@ def stage_export(root, destination, omit=()):
     def ignore(directory, names):
         d = Path(directory)
         return [n for n in names if (d == root and n in DEV_DIRS) or n in {"__pycache__", ".DS_Store", "export_credentials.cfg", "override.cfg"}
+                or Path(n).suffix.lower() in {".keystore", ".jks", ".p12", ".pem", ".key"}
+                or n == ".env" or n.startswith(".env.")
                 or rel(root, d/n) in omitted]
     shutil.copytree(root, destination, ignore=ignore)
     config = destination / "export_presets.cfg"

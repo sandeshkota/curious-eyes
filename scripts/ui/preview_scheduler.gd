@@ -6,8 +6,13 @@ const CONFIG = preload("res://resources/performance_config.tres")
 
 var _items: Dictionary = {}
 var _watched: Dictionary = {}
+var _lifecycle: Node
 
 func _ready() -> void:
+	add_to_group("ce_preview_schedulers")
+	_lifecycle = get_node_or_null("/root/NavigationManager/AppLifecycle")
+	if is_instance_valid(_lifecycle):
+		_lifecycle.activity_changed.connect(_on_activity_changed)
 	get_viewport().size_changed.connect(wake)
 	set_process(false)
 
@@ -45,7 +50,34 @@ func _on_scroll(_value: float) -> void:
 	wake()
 
 func wake() -> void:
-	set_process(true)
+	if not is_instance_valid(_lifecycle) or _lifecycle.is_active():
+		set_process(true)
+
+
+func _on_activity_changed(value: bool) -> void:
+	if value:
+		wake()
+	else:
+		set_process(false)
+
+
+func trim_previews(background: bool) -> void:
+	for key in _items.keys():
+		var entry: Dictionary = _items[key]
+		var owner := entry.owner.get_ref() as Control
+		var image := entry.image.get_ref() as TextureRect
+		if owner == null or image == null:
+			continue
+		if not background and is_near_view(owner):
+			continue
+		image.texture = null
+		entry.attempted = false
+		var placeholder := entry.placeholder.get_ref() as Label if entry.placeholder != null else null
+		if placeholder != null:
+			image.hide()
+			placeholder.show()
+	if not background:
+		wake()
 
 static func is_near_view(owner: Control, overscan: float = 0.0) -> bool:
 	if not owner.is_visible_in_tree() or owner.size.x <= 0 or owner.size.y <= 0:
@@ -60,6 +92,9 @@ static func is_near_view(owner: Control, overscan: float = 0.0) -> bool:
 	return visible.has_area() and visible.intersects(rect)
 
 func _process(_delta: float) -> void:
+	if is_instance_valid(_lifecycle) and not _lifecycle.is_active():
+		set_process(false)
+		return
 	var budget := clampi(int(CONFIG.previews_per_frame), 1, 8)
 	var overscan := float(clampi(int(CONFIG.preview_overscan), 0, 256))
 	var pending := false

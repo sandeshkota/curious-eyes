@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 
 const CONFIG = preload("res://scripts/core/game_config.gd")
 const VALIDATOR = preload("res://scripts/core/level_validator.gd")
@@ -227,7 +228,7 @@ func _run() -> void:
 	for id in game.target_objects:
 		game.target_objects[id].find_object()
 	_check(game.is_level_completed and not hint.is_hint_active() and game.hint_button.disabled, "Completion immediately clears and disables hints")
-	await create_timer(0.45).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	_check(game.completion_overlay.visible, "Normal completion overlay still shown")
 	var ref: WeakRef = weakref(hint)
 	game.back_button.pressed.emit()

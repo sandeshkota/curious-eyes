@@ -1,0 +1,64 @@
+Curious Eyes Step 87 — Godot 4.8 headless regression
+
+CONSOLIDATED TEST REPORT
+==============================================================================
+
+Test Suite                      Passed  Failed   Total      Time    Status
+--------------------------------------------------------------------------
+accessibility_comfort               67       0      67     4.09s      PASS
+app_lifecycle                       80       0      80     3.97s      PASS
+audio_system                        50       0      50     2.75s      PASS
+backup_restore                      65       0      65     2.21s      PASS
+branding                            26       0      26     1.33s      PASS
+category_completion                 32       0      32     9.79s      PASS
+category_selection                  38       0      38     1.81s      PASS
+daily_challenges                    80       0      80     4.55s      PASS
+difficulty_sessions                 73       0      73     2.94s      PASS
+editor_rotation                     18       0      18     1.15s      PASS
+gameplay_async                      36       0      36     2.89s      PASS
+gameplay_back                       36       0      36     3.28s      PASS
+gameplay_back_layout                23       0      23     2.62s      PASS
+gameplay_lifecycle                  42       0      42     4.81s      PASS
+gameplay_memory                     12       0      12    15.08s      PASS
+gameplay_modes                      53       0      53     3.06s      PASS
+gameplay_progression                48       0      48    14.07s      PASS
+gameplay_zoom                       36       0      36     1.14s      PASS
+hint_system                         87       0      87     2.93s      PASS
+home_screen                         48       0      48     3.88s      PASS
+level_loader                        17       0      17     0.79s      PASS
+level_selection                     38       0      38     1.51s      PASS
+level_validator                     19       0      19     0.75s      PASS
+mobile_presentation                 42       0      42     6.10s      PASS
+multi_level                         68       0      68     6.27s      PASS
+navigation_manager                  56       0      56     2.39s      PASS
+onboarding_about                    65       0      65     4.23s      PASS
+performance                         35       0      35     1.72s      PASS
+persistent_progress                 16       0      16     0.48s      PASS
+player_settings                     20       0      20     1.26s      PASS
+player_statistics                   87       0      87     5.19s      PASS
+registry_validator                  14       0      14     0.70s      PASS
+replay_layout                       43       0      43     1.22s      PASS
+reset_saved_progress                34       0      34     1.07s      PASS
+rewards                            116       0     116     4.98s      PASS
+scene_decorations                   34       0      34     1.37s      PASS
+tap_feedback                        55       0      55     2.10s      PASS
+target_validator                    26       0      26     0.85s      PASS
+ui_refinement                       59       0      59     4.29s      PASS
+world_access_back                   43       0      43     2.57s      PASS
+--------------------------------------------------------------------------
+TOTAL                             1837       0    1837
+
+Test suites passed : 40/40
+Test suites failed : 0
+Assertions passed  : 1837
+Assertions failed  : 0
+Assertions reported: 1837
+Script errors      : 0
+Execution time     : 154.16 seconds
+Assertion pass rate: 100.00%
+
+OVERALL RESULT: PASS
+==============================================================================
+
+The regression uses isolated project fixtures, not live levels/player data.
+Android JNI and browser visibility integration still require exported-device checks.

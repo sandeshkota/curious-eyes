@@ -121,9 +121,9 @@ func _run() -> void:
 	check(game.hint_controller.hints_used == 1 and save.load_progress().unfinished["level_001"].hints_used == 1, "Hint consumption saved immediately")
 	game.scene_zoom.zoom_by(2.0, game.scene_zoom.center_in_viewport(), game.scene_zoom.center_in_viewport())
 	game.elapsed_seconds = 42.0
-	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	root.get_node("NavigationManager").lifecycle.handle_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	check(is_equal_approx(float(save.load_progress().unfinished["level_001"].zoom), 2.0), "Focus loss saves zoom")
-	game._notification(NOTIFICATION_APPLICATION_FOCUS_IN)
+	root.get_node("NavigationManager").lifecycle.handle_notification(NOTIFICATION_APPLICATION_FOCUS_IN)
 	var first_saved: Dictionary = save.load_progress().unfinished["level_001"]
 	check(first_saved.elapsed >= 42.0 and first_saved.hinted.size() == 1, "Elapsed and hint history persisted")
 	# Save another independent level.

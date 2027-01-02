@@ -23,6 +23,7 @@ var _volume_dragging: Dictionary = {}
 var status: Label
 var back: Button
 var restore_defaults_button: Button
+var backup_button: Button
 var reset_progress_button: Button
 var reset_confirmation: Control
 var reset_cancel_button: Button
@@ -93,6 +94,14 @@ func _ready() -> void:
 	restore_defaults_button = _action_button("Restore default settings")
 	data.add_child(restore_defaults_button)
 	restore_defaults_button.pressed.connect(_reset)
+	backup_button = _action_button("Backup & restore")
+	backup_button.name = "BackupButton"
+	data.add_child(backup_button)
+	backup_button.visible = ProgressManager.backup_available()
+	backup_button.pressed.connect(func():
+		if not _action_blocked() and not NavigationManager.is_navigating():
+			if not NavigationManager.navigate_to(NavigationManager.SCREEN_BACKUP):
+				_set_status("Couldn't open backups. Try again."))
 	reset_progress_button = _action_button("Reset all progress")
 	_style_danger(reset_progress_button)
 	data.add_child(reset_progress_button)
@@ -507,12 +516,13 @@ func _set_options_disabled(disabled: bool) -> void:
 	back.disabled = disabled
 	restore_defaults_button.disabled = disabled
 	reset_progress_button.disabled = disabled
+	backup_button.disabled = disabled
 
 
 func _request_progress_reset() -> void:
 	if _reset_in_progress or _action_blocked() or NavigationManager.is_navigating():
 		return
-	reset_message.text = "All completed and unfinished levels, daily challenges, streaks, stars, trophies, achievements and personal statistics will be cleared. Your settings will stay the same. This cannot be undone."
+	reset_message.text = "All completed and unfinished levels, daily challenges, streaks, stars, trophies, achievements and personal statistics and local recovery points will be cleared. Settings, unlocked worlds and exported backup files stay unchanged. This cannot be undone."
 	_set_options_disabled(true)
 	reset_confirmation.show()
 	reset_cancel_button.grab_focus()
@@ -610,6 +620,15 @@ func _refresh_performance_report() -> void:
 		if timing.timings.has(key):
 			var row: Dictionary = timing.timings[key]
 			lines.append("%s: last %.1f ms · avg %.1f ms" % [key.replace("_", " ").capitalize(), row.last_ms, row.total_ms / maxi(row.count, 1)])
+	var lifecycle := NavigationManager.lifecycle
+	if is_instance_valid(lifecycle):
+		lines.append("Lifecycle: %s · %d checkpoint attempts · %d memory trims" % ["active" if lifecycle.is_active() else "inactive", lifecycle.checkpoint_attempts, lifecycle.memory_trim_count])
+		if lifecycle.checkpoint_attempts > 0:
+			lines.append("Last lifecycle checkpoint: %s" % ("saved / no change" if lifecycle.last_checkpoint_ok else "retry pending"))
+		if OS.has_feature("android"):
+			lines.append("Android memory callbacks: %s" % ("registered" if lifecycle.android_callbacks_registered else "unavailable; background trimming supported"))
+		elif OS.has_feature("web"):
+			lines.append("Browser visibility tracking: %s" % ("registered" if lifecycle.web_callbacks_registered else "unavailable"))
 	lines.append("Snapshot only; memory and FPS vary by device. Nothing is uploaded or saved.")
 	performance_report.text = "\n".join(lines)
 

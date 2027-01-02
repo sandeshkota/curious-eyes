@@ -6,6 +6,7 @@ signal state_changed
 
 const DEFAULT_CONFIG = preload("res://resources/game_config.tres")
 const MAX_HINTS: int = 20
+const DISCOVERY = preload("res://resources/discovery_config.tres")
 const DIFFICULTY = preload("res://resources/difficulty_profiles.tres")
 @export var config: Resource = DEFAULT_CONFIG
 
@@ -201,18 +202,19 @@ func _current_alpha() -> float:
 	return clampf(minf(_elapsed / fade, (_duration() - _elapsed) / fade), 0.0, 1.0)
 
 
+func get_halo_radius(bounds: Rect2) -> float:
+	# A round, moderately generous halo around the visible clue fragment.
+	return maxf(maxf(float(config.hint_min_radius), 1.0), bounds.size.length() * 0.5 + maxf(float(config.hint_padding), 0.0))
+
+
 func _draw() -> void:
 	if not is_hint_active():
 		return
 	var bounds := get_highlight_bounds()
 	if bounds.size == Vector2.ZERO:
 		return
-	var padding: float = maxf(config.hint_padding, 0.0)
-	var floor_radius: float = maxf(config.hint_min_radius, 1.0)
-	# Circumscribed ellipse: encompasses even the corners of a rectangle.
-	var radius := bounds.size * (sqrt(2.0) * 0.5) + Vector2.ONE * padding
-	radius.x = maxf(radius.x, floor_radius)
-	radius.y = maxf(radius.y, floor_radius)
+	# One scalar radius for both axes: never trace an elongated target shape.
+	var radius := get_halo_radius(bounds)
 	var center := bounds.get_center()
 	var alpha := _current_alpha()
 	var phase := 0.0 if reduced_motion else _elapsed * 1.05
@@ -224,7 +226,7 @@ func _draw() -> void:
 	# contrast over pale or gold artwork; gold and cream remain distinct.
 	for i in range(97):
 		var angle := TAU * float(i) / 96.0
-		var wobble := 1.0 + 0.046 * sin(angle * 5.0 + phase) + 0.026 * cos(angle * 9.0 - phase)
+		var wobble := 1.0 + float(DISCOVERY.halo_wobble) * (sin(angle * 5.0 + phase) + 0.45 * cos(angle * 9.0 - phase))
 		points.append(center + Vector2(cos(angle), sin(angle)) * radius * wobble)
 	var dark := Color("#57401D")
 	dark.a = alpha * 0.94
@@ -240,10 +242,11 @@ func _draw() -> void:
 	draw_polyline(points, light, maxf(3.0, width * 0.37), true)
 	# Stable, unevenly spaced four-point stars. Slow drift and gentle
 	# brightness variation only; reduced motion is a completely still cue.
-	for i in range(9):
-		var angle := float(i) * TAU / 9.0 + sin(float(i) * 2.31) * 0.22
+	var sparkle_count := clampi(int(DISCOVERY.halo_sparkles), 3, 16)
+	for i in range(sparkle_count):
+		var angle := float(i) * TAU / float(sparkle_count) + sin(float(i) * 2.31) * 0.22
 		var offset := width + 8.0 + float(i % 3) * 8.0
-		var point := center + Vector2(cos(angle), sin(angle)) * (radius + Vector2.ONE * offset)
+		var point := center + Vector2(cos(angle), sin(angle)) * (radius + offset)
 		var size := 5.5 + float(i % 3) * 2.8
 		if not reduced_motion:
 			size *= 0.91 + 0.09 * sin(phase * 2.0 + float(i))

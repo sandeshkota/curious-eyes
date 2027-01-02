@@ -1,4 +1,5 @@
 extends SceneTree
+const DISCOVERY_TIMING = preload("res://resources/discovery_config.tres")
 const DAILY = preload("res://scripts/core/daily_challenge.gd")
 const REPLAY = preload("res://scripts/core/replay_layout.gd")
 const VALIDATOR = preload("res://scripts/core/level_validator.gd")
@@ -218,7 +219,7 @@ func _run() -> void:
 	check(progress.daily_session(context).is_empty(), "Restart clears daily saved snapshot")
 	for t in game.current_level["targets"]:
 		game.target_objects[t["id"]].find_object()
-	await create_timer(0.65).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(game.is_level_completed and game.completion_overlay.visible, "Daily completion displayed")
 	check(not game.completion_overlay.next_level_button.visible and not game.completion_overlay.categories_button.visible and game.completion_overlay.mode_leave_button.visible, "Daily overlay has replay and Back only")
 	check(progress.completed == campaign_before and progress.mode_results == mode_before, "Daily completion does not change campaign or game modes")
@@ -235,7 +236,7 @@ func _run() -> void:
 	check(game.found_objects.is_empty() and game.current_level == context["level"], "Replay uses exactly same puzzle")
 	for t in game.current_level["targets"]:
 		game.target_objects[t["id"]].find_object()
-	await create_timer(0.65).timeout
+	await create_timer(DISCOVERY_TIMING.completion_delay(false) + 0.15).timeout
 	check(progress.daily_data["history"] == history and progress.daily_data["badges"] == badges, "Replay cannot farm daily rewards")
 	game.completion_overlay.mode_leave_button.pressed.emit()
 	await settle()
