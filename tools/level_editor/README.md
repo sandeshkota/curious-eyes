@@ -267,3 +267,13 @@ node --test tools/level_editor/tests/*.test.js
 python3 -m unittest discover -s tools/level_editor/tests -v
 python3 tools/run_tests.py
 ```
+
+## Step 91 — Publishing dashboard
+
+The Publishing tab prepares and reviews downloadable world releases against a
+separate local content checkout. It uses the Step 90 data-only package format,
+creates reviewed Git commits and can push them explicitly to the selected
+content branch. A history rollback is a new release, never a reset of source
+files. See [the complete publishing guide](../../docs/STEP91_CONTENT_PUBLISHING_DASHBOARD.md)
+for connection, release, rollback, test and recovery instructions. The
+Generate Content launcher and CLI still work for manual packaging.

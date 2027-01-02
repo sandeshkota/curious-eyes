@@ -1,11 +1,11 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curious Eyes · Level Editor</title><link rel="icon" type="image/png" href="/brand-icon.png"><link rel="stylesheet" href="/style.css"><script defer src="/geometry.js"></script><script defer src="/editor_model.js"></script><script defer src="/quality.js"></script><script defer src="/editor_features.js"></script><script defer src="/decoration_model.js"></script><script defer src="/level_generator.js"></script><script defer src="/generation_tools.js"></script><script defer src="/app.js"></script><script defer src="/generator_ui.js"></script></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curious Eyes · Level Editor</title><link rel="icon" type="image/png" href="/brand-icon.png"><link rel="stylesheet" href="/style.css"><script defer src="/geometry.js"></script><script defer src="/editor_model.js"></script><script defer src="/quality.js"></script><script defer src="/editor_features.js"></script><script defer src="/decoration_model.js"></script><script defer src="/level_generator.js"></script><script defer src="/generation_tools.js"></script><script defer src="/app.js"></script><script defer src="/generator_ui.js"></script><script defer src="/publishing_ui.js"></script></head>
 <body>
 <header>
   <div class="brand"><img class="logo" src="/brand-icon.png" alt="" width="44" height="44"><div><strong>Curious Eyes</strong><small>Level editor · Local development</small></div></div>
   
-  <div class="view-tabs"><button id="editorTab" class="active" aria-pressed="true">Editor</button><button id="settingsTab" aria-pressed="false">Settings</button></div><button id="newLevel">New</button><button id="duplicateLevel">Duplicate level</button><button id="generateLevel" title="Generate a scene from selected assets">Generate level</button><button id="generateBatch" title="Create and review levels across several backgrounds">Bulk generate</button>
+  <div class="view-tabs"><button id="editorTab" class="active" aria-pressed="true">Editor</button><button id="settingsTab" aria-pressed="false">Settings</button><button id="publishingTab" aria-pressed="false">Publishing</button></div><button id="newLevel">New</button><button id="duplicateLevel">Duplicate level</button><button id="generateLevel" title="Generate a scene from selected assets">Generate level</button><button id="generateBatch" title="Create and review levels across several backgrounds">Bulk generate</button>
   <span class="spacer"></span>
   <button id="undo" title="Undo (Cmd/Ctrl+Z)">Undo</button><button id="redo">Redo</button>
   <button id="validate">Validate</button><button id="bulkValidate" title="Validate saved levels across categories">Check library</button><button class="primary" id="save">Save level</button><button id="register">Register</button>
@@ -51,6 +51,47 @@
   <div class="settings-heading"><div><h2>Editor settings</h2><p class="help">Choose the starting state and order of editor sections. Saved in this browser only; does not change game settings or level order.</p></div><button id="resetPanelPreferences">Reset defaults</button></div>
   <div id="settingsPanels"></div>
   <div class="settings-actions"><button id="cancelSettings">Cancel</button><button id="savePanelPreferences" class="primary">Apply settings</button><span id="settingsStatus" role="status"></span></div>
+</section>
+<section id="publishingView" hidden aria-label="Content publishing">
+  <div class="publish-layout">
+    <div class="publish-heading">
+      <div><h1>Content publishing</h1><p class="help">Review, package and release downloadable worlds independently of the Android app.</p></div>
+      <button id="publishingRefresh">Refresh</button>
+    </div>
+    <div class="publish-steps"><span>1 · Connect</span><span>2 · Build &amp; review</span><span>3 · Publish</span></div>
+    <div id="publishingStatus" class="publish-status" role="status" aria-live="polite"></div>
+    <section class="publish-card">
+      <div class="publish-card-heading"><h2>Content repository</h2><span id="publishingConnectionBadge" class="publish-badge">Not connected</span></div>
+      <p class="help">Select the root folder of your separate local <strong>curious-eyes-content</strong> Git clone (not the game project). GitHub credentials stay in Git.</p>
+      <div class="publish-connect"><label>Local checkout folder <input id="publishingPath" placeholder="~/Projects/games/curious-eyes-content" autocomplete="off"></label><label>Pages branch <input id="publishingBranch" value="main" autocomplete="off"></label><button id="publishingConnect">Connect</button></div>
+      <p id="publishingRepoInfo" class="help"></p>
+      <a id="publishingCatalog" href="https://sandeshkota.github.io/curious-eyes-content/catalog.json" target="_blank" rel="noopener noreferrer">Open hosted catalog ↗</a>
+    </section>
+    <section class="publish-card" id="publishingPending" hidden>
+      <div class="publish-card-heading"><h2>Pending push</h2><button id="publishingRetry" class="primary">Retry push</button></div>
+      <p id="publishingPendingInfo" class="help"></p>
+    </section>
+    <section class="publish-card">
+      <div class="publish-card-heading"><h2>Worlds</h2><button id="publishingBuild" class="primary">Build &amp; review release</button></div>
+      <p class="help">Saved and enabled downloadable levels only. Bundled starter worlds stay in the app. To unpublish, disable the world or change its distribution in the Editor, then publish a new catalog.</p>
+      <div class="publish-table-wrap"><table class="publish-table"><thead><tr><th>World</th><th>Enabled levels</th><th>In checkout</th><th>Status</th></tr></thead><tbody id="publishingWorlds"></tbody></table></div>
+    </section>
+    <section class="publish-card" id="publishingReview" hidden>
+      <div class="publish-card-heading"><h2 id="publishingReviewTitle">Release review</h2><span id="publishingReviewBadge" class="publish-badge"></span></div>
+      <p id="publishingReviewInfo" class="help"></p>
+      <div id="publishingMetrics" class="publish-metrics"></div>
+      <div class="publish-table-wrap"><table class="publish-table"><thead><tr><th>World</th><th>Change</th><th>New</th><th>Updated</th><th>Removed</th><th>Download size</th></tr></thead><tbody id="publishingDiff"></tbody></table></div>
+      <details id="publishingWarnings" hidden><summary>Validation warnings</summary><ul id="publishingWarningList"></ul></details>
+      <p class="help">The complete catalog is replaced on publish. Old ZIPs are retained. Installed downloads and saved progress are not deleted. GitHub Pages deployment may take time after pushing.</p>
+      <label class="check publish-confirm"><input type="checkbox" id="publishingConfirm"> I have reviewed all changes, including any removals.</label>
+      <button id="publishingPublish" class="primary">Commit &amp; push reviewed release</button>
+    </section>
+    <section class="publish-card">
+      <div class="publish-card-heading"><h2>Release history</h2></div>
+      <p class="help">Catalog commits from the connected checkout. Rollback creates a new reviewed release, not a Git reset. It does not revert the authored levels in the editor.</p>
+      <div id="publishingHistory"></div>
+    </section>
+  </div>
 </section>
 <dialog id="generatorDialog" class="generator-dialog">
   <div class="quality-dialog-heading"><h2 id="generatorTitle">Generate level</h2><button id="generatorClose">Close</button></div>

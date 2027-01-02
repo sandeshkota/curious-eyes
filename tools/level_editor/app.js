@@ -701,11 +701,7 @@ function expandLevelGroup(category){
 function renderLevelList(){
   if(!state.boot)return;
   const root=$("levelTree");clearGroup(root);
-  const publish=button("Generate content packages",()=>busy(async()=>{
-    if(dirty()&&!confirm("Only saved levels will be packaged. Continue?"))return;
-    const result=await api("/api/publish-content",{registry_version:state.boot.registry.version});
-    status(result.message+" Output: "+result.output,"good");
-  }));
+  const publish=button("Content publishing…",()=>globalThis.PublishingUI?.open());
   publish.disabled=state.busy||state.mode!=="edit";root.append(publish);
   for(const category of EditorModel.levelGroups(state.boot.registry.data,state.boot.levels).sort((a,b)=>Number(!!a.unregistered)-Number(!!b.unregistered)||EditorFeatures.compare(a.name,b.name,prefs.categorySort))){
     const body=group(root,levelGroupKey(category.unregistered?null:category),category.name+(category.enabled?"":" (disabled)"),true,category.items.length);
@@ -766,7 +762,7 @@ function openLevel(path){
 function refreshButtons(){
   globalThis.GeneratorUI?.refresh();
   const has=!!state.data,preview=state.mode==="preview", b=state.busy;
-  $("settingsTab").disabled=b||preview;
+  $("settingsTab").disabled=b||preview;$("publishingTab").disabled=b||preview;
   for(const id of ["newLevel","refresh","bulkValidate","newCategory"])$(id).disabled=b||!state.boot;
   for(const id of ["duplicateLevel","validate","save"])$(id).disabled=!has||preview||b;
   const registered=registeredCategory();
@@ -1166,7 +1162,11 @@ function drawPreferences(){
   root.append(box);
 }
 function viewTab(settings){
+  if(globalThis.PublishingUI?.busy())return;
   if(settings&&(state.busy||drag||state.mode==="preview"))return;
+  $("publishingView").hidden=true;
+  $("publishingTab").classList.remove("active");
+  $("publishingTab").setAttribute("aria-pressed","false");
   if(settings){draftPrefs=EditorFeatures.preferences(prefs);drawPreferences();$("settingsStatus").textContent="";}
   $("editorView").hidden=settings;$("settingsView").hidden=!settings;
   document.body.classList.toggle("settings-active",settings);
@@ -1278,6 +1278,7 @@ for(const [side,id] of [["library","librarySplitter"],["inspector","inspectorSpl
 window.addEventListener("resize",applySidebars);applySidebars();
 window.addEventListener("beforeunload",e=>{if(dirty()||globalThis.GeneratorUI?.zoneDirty()||globalThis.GeneratorUI?.batchDirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("keydown",e=>{
+  if(!$("publishingView").hidden)return;
   if(e.key==="Escape"&&globalThis.GeneratorUI?.cancelDrawing()){e.preventDefault();return;}
   if($("generatorDialog").open||$("zonesDialog").open)return;
   if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)||$("registration").open||$("moveDialog").open||$("binDialog").open||$("qualityDialog").open||$("categoryDialog").open||$("generatorDialog").open||$("zonesDialog").open||!$("settingsView").hidden)return;

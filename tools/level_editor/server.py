@@ -25,7 +25,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 ID = re.compile(r"[A-Za-z0-9_-]{1,100}\Z")
 MARKER = "CE_EDITOR_VALIDATION "
 MAX_BODY = 4 * 1024 * 1024
-STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/decoration_model.js": "decoration_model.js", "/level_generator.js": "level_generator.js", "/generator_ui.js": "generator_ui.js", "/generation_tools.js": "generation_tools.js", "/style.css": "style.css"}
+STATIC = {"": "index.html", "/": "index.html", "/app.js": "app.js", "/geometry.js": "geometry.js", "/editor_model.js": "editor_model.js", "/quality.js": "quality.js", "/editor_features.js": "editor_features.js", "/decoration_model.js": "decoration_model.js", "/level_generator.js": "level_generator.js", "/generator_ui.js": "generator_ui.js", "/generation_tools.js": "generation_tools.js", "/style.css": "style.css", "/publishing_ui.js": "publishing_ui.js"}
 
 
 class Problem(Exception):
@@ -1106,6 +1106,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_bytes(file.read_bytes(), mimetypes.guess_type(file)[0] or "application/octet-stream")
                 elif url.path == "/api/zones":
                     self.respond(p.read_zones(q.get("background", [""])[0]))
+                elif url.path == "/api/publishing":
+                    from publishing import Dashboard
+                    with p.lock:
+                        self.respond(Dashboard(p).status())
                 elif url.path == "/api/level":
                     self.respond(p.read(q.get("path", [""])[0]))
                 else:
@@ -1138,6 +1142,28 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.save(body))
                 elif url.path == "/api/register":
                     self.respond(p.register(body))
+                elif url.path in {"/api/publishing/connect", "/api/publishing/review", "/api/publishing/rollback", "/api/publishing/publish", "/api/publishing/retry"}:
+                    from publishing import Dashboard, PublishError
+                    with p.lock:
+                        dashboard = Dashboard(p)
+                        try:
+                            if url.path.endswith("/connect"):
+                                result = dashboard.connect(body)
+                            elif url.path.endswith("/review"):
+                                result = dashboard.build(body)
+                            elif url.path.endswith("/rollback"):
+                                if not isinstance(body.get("commit"), str) or not body["commit"]:
+                                    raise PublishError("Select a previous catalog commit.")
+                                result = dashboard.build(body, rollback=body["commit"])
+                            elif url.path.endswith("/publish"):
+                                result = dashboard.publish(body)
+                            else:
+                                result = dashboard.push_pending(body)
+                            self.respond(result)
+                        except PublishError as e:
+                            raise Problem(str(e), 409) from e
+                        except ImportError as e:
+                            raise Problem("Pillow is required. Start with the Prepare and Start Editor launcher.", 503) from e
                 elif url.path == "/api/publish-content":
                     with p.lock:
                         p.checked_registry(body)
