@@ -12,6 +12,9 @@ const REGISTRY_PATH: String = "res://levels/level_registry.json"
 const LEVEL_VALIDATOR = preload("res://scripts/core/level_validator.gd")
 
 var _categories: Array[Dictionary] = []
+var _remote_categories: Array[Dictionary] = []
+var content: Node
+const CONTENT = preload("res://scripts/core/content_manager.gd")
 var _current_category_id: String = ""
 var _current_level_id: String = ""
 var _is_loaded: bool = false
@@ -24,11 +27,15 @@ var _is_loaded: bool = false
 func _ready() -> void:
 	reload_world_unlocks()
 	load_registry()
+	content = CONTENT.new()
+	add_child(content)
+	content.initialize(self)
 
 
 func load_registry() -> bool:
 	_is_loaded = false
 	_categories.clear()
+	_remote_categories.clear()
 	_current_category_id = ""
 	_current_level_id = ""
 
@@ -80,6 +87,8 @@ func load_registry() -> bool:
 
 	_is_loaded = true
 
+	if is_instance_valid(content):
+		content.publish_registry()
 	registry_loaded.emit()
 
 	return true
@@ -99,7 +108,7 @@ func get_categories(
 
 	var result: Array[Dictionary] = []
 
-	for category in _categories:
+	for category in _categories + _remote_categories:
 		if enabled_only and not is_category_available(category):
 			continue
 
@@ -109,7 +118,7 @@ func get_categories(
 
 
 func get_category(category_id: String) -> Dictionary:
-	for category in _categories:
+	for category in _categories + _remote_categories:
 		if str(category.get("id", "")) == category_id:
 			return category.duplicate(true)
 
@@ -208,6 +217,9 @@ func select_level(
 
 	var level_path := str(level.get("path", ""))
 
+	if level.get("remote_content", false) and (not is_instance_valid(content) or content.PACKAGE.read_installed(level_id, str(content.installed.get(level_id, ""))).is_empty()):
+		return false
+
 	if level_path.is_empty():
 		push_error("Level path is empty: " + level_id)
 		return false
@@ -243,8 +255,9 @@ func select_first_available_level() -> bool:
 	for category in get_categories():
 		var category_id := str(category.get("id", ""))
 
-		if select_first_level(category_id):
-			return true
+		for entry in get_levels(category_id):
+			if FileAccess.file_exists(str(entry.get("path", ""))) and select_level(category_id, str(entry["id"])):
+				return true
 
 	return false
 
@@ -362,7 +375,7 @@ func redeem_world_code(code: String) -> Dictionary:
 	var digest := WORLD_CODES.code_digest(code)
 	if digest.is_empty():
 		return {"ok": false, "message": "Enter a valid world code."}
-	for category in _categories:
+	for category in _categories + _remote_categories:
 		if not bool(category.get("enabled", true)) or category.get("unlock_code_hash", "") != digest:
 			continue
 		var id := str(category["id"])

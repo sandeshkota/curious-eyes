@@ -119,6 +119,8 @@ static func _validate_category(
 			if not ResourceLoader.exists(thumbnail, "Texture2D"):
 				errors.append(context + ": Thumbnail not found")
 
+	if category.has("distribution") and category["distribution"] not in ["bundled", "downloadable"]:
+		errors.append(context + ": Invalid world distribution")
 	var levels = category.get("levels", null)
 
 	if not levels is Array:
@@ -416,11 +418,11 @@ static func _validate_background(
 		errors.append("Invalid background path")
 		return
 
-	if not path.begins_with("res://"):
+	if not path.begins_with("res://") and not TEXTURES.CONTENT_PATHS.managed(path):
 		errors.append("Background path must begin with res://")
 		return
 
-	if not ResourceLoader.exists(path, "Texture2D"):
+	if not TEXTURES.exists(path):
 		errors.append("Background texture not found: " + path)
 		return
 
@@ -585,12 +587,12 @@ static func _validate_target_sprite(
 	if not _is_non_empty_string(path):
 		errors.append(context + ": Invalid sprite path")
 
-	elif not path.begins_with("res://"):
+	elif not path.begins_with("res://") and not TEXTURES.CONTENT_PATHS.managed(path):
 		errors.append(
 			context + ": Sprite path must begin with res://"
 		)
 
-	elif not ResourceLoader.exists(path, "Texture2D"):
+	elif not TEXTURES.exists(path):
 		errors.append(
 			context + ": Sprite texture not found: " + path
 		)

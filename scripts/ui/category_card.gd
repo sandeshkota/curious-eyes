@@ -4,6 +4,7 @@ const PERFORMANCE_CONFIG = preload("res://resources/performance_config.tres")
 
 signal category_selected(category_id: String)
 signal level_selected(category_id: String, level_id: String)
+signal download_requested(category_id: String, level_id: String)
 
 const LEVEL_TILE = preload("res://scripts/ui/level_tile.gd")
 var progress_bar: ProgressBar
@@ -120,6 +121,21 @@ func show_levels(entries: Array[Dictionary]) -> void:
 	level_tiles.name = "LevelTiles"
 	level_tiles.add_theme_constant_override("separation", 18)
 	level_scroll.add_child(level_tiles)
+	if _category_data.get("remote_content", false):
+		var download := Button.new()
+		download.custom_minimum_size.y = 72
+		download.add_theme_font_size_override("font_size", 30)
+		UI_STYLE.apply_secondary_button(download)
+		var count := 0
+		var bytes := 0
+		for entry in entries:
+			if str(entry.get("path", "")).is_empty() or entry.get("update_available", false):
+				count += 1
+				bytes += int(entry.get("bytes", 0))
+		download.text = "Download / update %d · %.1f MB" % [count, bytes / 1048576.0] if count > 0 else "Downloaded · offline ready"
+		download.disabled = count == 0 or not LevelManager.content.network_available() or LevelManager.content.busy()
+		$Content.add_child(download)
+		download.pressed.connect(func(): download_requested.emit(category_id, ""))
 	var unlocked := ProgressManager.unlocked_levels(category_id)
 	for i in entries.size():
 		var tile := LEVEL_TILE.new()
@@ -136,7 +152,10 @@ func show_levels(entries: Array[Dictionary]) -> void:
 
 func _on_level_tile_pressed(tile: Button) -> void:
 	if not tile.disabled:
-		level_selected.emit(category_id, tile.level_id)
+		if tile.remote_download:
+			download_requested.emit(category_id, tile.level_id)
+		else:
+			level_selected.emit(category_id, tile.level_id)
 
 func _configure_progress_header() -> void:
 	description_label.hide()

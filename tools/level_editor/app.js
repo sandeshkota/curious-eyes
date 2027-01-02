@@ -701,6 +701,12 @@ function expandLevelGroup(category){
 function renderLevelList(){
   if(!state.boot)return;
   const root=$("levelTree");clearGroup(root);
+  const publish=button("Generate content packages",()=>busy(async()=>{
+    if(dirty()&&!confirm("Only saved levels will be packaged. Continue?"))return;
+    const result=await api("/api/publish-content",{registry_version:state.boot.registry.version});
+    status(result.message+" Output: "+result.output,"good");
+  }));
+  publish.disabled=state.busy||state.mode!=="edit";root.append(publish);
   for(const category of EditorModel.levelGroups(state.boot.registry.data,state.boot.levels).sort((a,b)=>Number(!!a.unregistered)-Number(!!b.unregistered)||EditorFeatures.compare(a.name,b.name,prefs.categorySort))){
     const body=group(root,levelGroupKey(category.unregistered?null:category),category.name+(category.enabled?"":" (disabled)"),true,category.items.length);
     if(!category.unregistered){
@@ -710,6 +716,7 @@ function renderLevelList(){
       const remove=button("Delete category",()=>deleteCategory(original),"danger");
       edit.disabled=remove.disabled=state.busy||state.mode!=="edit";
       actions.append(edit,remove);body.append(actions);
+      if(original.distribution==="downloadable")body.append(node("p","help","Downloadable world · excluded from staged Android builds"));
       if(original.unlock_code_hash)body.append(node("p","help","Code-locked world · excluded from Daily"));
       else if(original.daily_challenge_enabled===false)body.append(node("p","help","Daily challenges excluded for this world"));
     }
@@ -1182,6 +1189,7 @@ function openCategory(category=null){
   $("confirmCategory").textContent=category?"Save world":"Create category";
   $("categoryName").value=category?.name||"";$("categoryId").value=category?.id||"";
   $("categoryId").disabled=!!category;
+  $("categoryDistribution").value=category?.distribution||"bundled";
   $("categoryDescription").value=category?.description||"";$("categoryEnabled").checked=category?.enabled!==false; $("categoryDaily").checked=category?.daily_challenge_enabled!==false;
   $("categoryCode").value="";$("categoryCode").placeholder=category?.unlock_code_hash?"Leave blank to keep existing code":"Blank = public world";
   $("removeCategoryCode").checked=false;$("removeCategoryCodeRow").hidden=!category?.unlock_code_hash;
@@ -1197,7 +1205,7 @@ $("confirmCategory").onclick=()=>busy(async()=>{
   $("confirmCategory").disabled=$("cancelCategory").disabled=true;
   try{
     const id=$("categoryId").value.trim();
-    const result=await api(categoryContext?"/api/update-category":"/api/create-category",{id,name:$("categoryName").value.trim(),description:$("categoryDescription").value.trim(),enabled:$("categoryEnabled").checked,daily_challenge_enabled:$("categoryDaily").checked,unlock_code:$("categoryCode").value,clear_unlock_code:$("removeCategoryCode").checked,registry_version:state.boot.registry.version});
+    const result=await api(categoryContext?"/api/update-category":"/api/create-category",{id,name:$("categoryName").value.trim(),description:$("categoryDescription").value.trim(),distribution:$("categoryDistribution").value,enabled:$("categoryEnabled").checked,daily_challenge_enabled:$("categoryDaily").checked,unlock_code:$("categoryCode").value,clear_unlock_code:$("removeCategoryCode").checked,registry_version:state.boot.registry.version});
     state.boot.registry={data:result.data,version:result.version};
     if(!registeredCategory())state.category=id;
     $("categoryDialog").close();status(result.message,"good");

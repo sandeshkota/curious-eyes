@@ -70,8 +70,8 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn('launcher_icons/main_192x192=', options)
         self.assertIn("my_private/*", release.sections(text)["preset.1"])
         self.assertEqual(release.sections(text)["preset.0.options"], release.sections(SAMPLE)["preset.0.options"])
-        self.assertEqual(release.field(options, "permissions/internet"), "false")
-    def test_apk_and_optional_network_permission(self):
+        self.assertEqual(release.field(options, "permissions/internet"), "true")
+    def test_apk_and_network_permission(self):
         text, _ = release.prepare_preset(SAMPLE, dict(fixture(), update_manifest_url="https://example.com/latest.json"), "Android")
         o = release.sections(text)["preset.1.options"]
         self.assertEqual(release.field(o, "gradle_build/export_format"), "0")

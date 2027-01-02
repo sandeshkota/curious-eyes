@@ -2,6 +2,7 @@ extends RefCounted
 ## Full textures are retained only during a synchronous level-load batch.
 ## The separate preview LRU stores small textures, never full-size scenery.
 
+const CONTENT_PATHS = preload("res://scripts/core/content_paths.gd")
 const CONFIG = preload("res://resources/performance_config.tres")
 const METRICS = preload("res://scripts/core/performance_metrics.gd")
 static var _batch_depth: int = 0
@@ -23,16 +24,34 @@ static func end_level_batch() -> void:
 		_batch.clear()
 		_batch_bytes = 0
 
+static func exists(path: String, type_hint: String = "Texture2D") -> bool:
+	if CONTENT_PATHS.managed(path):
+		return FileAccess.file_exists(path)
+	return path.begins_with("res://") and ResourceLoader.exists(path, type_hint)
+
 static func full(path: String) -> Texture2D:
 	if path.is_empty():
 		return null
 	if _batch.has(path):
 		METRICS.count("level_batch_hits")
 		return _batch[path]
-	if not ResourceLoader.exists(path, "Texture2D"):
+	if not exists(path):
 		return null
 	var start := METRICS.begin()
-	var texture := ResourceLoader.load(path, "Texture2D") as Texture2D
+	var texture: Texture2D
+	if CONTENT_PATHS.managed(path):
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null or file.get_length() > 33554432:
+			return null
+		var bytes := file.get_buffer(file.get_length())
+		if not CONTENT_PATHS.png_ok(bytes):
+			return null
+		var img := Image.new()
+		if img.load_png_from_buffer(bytes) != OK:
+			return null
+		texture = ImageTexture.create_from_image(img)
+	else:
+		texture = ResourceLoader.load(path, "Texture2D") as Texture2D
 	METRICS.record("full_texture", start)
 	if texture != null and _batch_depth > 0:
 		var bytes := estimate_bytes(texture)
@@ -47,7 +66,7 @@ static func preview_path(source: String, edge: int) -> String:
 	return "res://assets/previews/%s.%d.webp" % [source.trim_prefix("res://assets/"), edge]
 
 static func preview(source: String, requested_edge: int = 384) -> Texture2D:
-	if source.is_empty() or not ResourceLoader.exists(source, "Texture2D"):
+	if source.is_empty() or not exists(source):
 		return null
 	var edge := clampi(requested_edge, 128, 1536)
 	var key := "%s|%d" % [source, edge]

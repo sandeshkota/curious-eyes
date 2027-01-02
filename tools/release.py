@@ -140,8 +140,7 @@ def prepare_preset(text, data, platform, name="", aab=False):
             if aab:
                 content = set_field(content, "gradle_build/use_gradle_build", "true")
             content = set_field(content, "package/signed", "true")
-            if data["update_manifest_url"]:
-                content = set_field(content, "permissions/internet", "true")
+            content = set_field(content, "permissions/internet", "true")
             return content
         text = replace_section(text, key + ".options", opts)
         text, _ = android_icons.update(text)
@@ -246,7 +245,7 @@ def build(targets, data, config, output):
         raise ValueError(f"Release destination already exists: {output}. Choose a new output.")
     # No release artifact is produced until the full isolated regression passes.
     run([sys.executable, ROOT / "tools/run_tests.py"], env=dict(os.environ, GODOT_BIN=binary))
-    for suite in ("release_tests", "performance/tests", "launchers/tests"):
+    for suite in ("release_tests", "performance/tests", "launchers/tests", "content_tests"):
         run([sys.executable, "-m", "unittest", "discover", "-s", ROOT / "tools" / suite, "-v"])
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="ce-release-stage-") as tmp, tempfile.TemporaryDirectory(prefix=".ce-release-output-", dir=output.parent) as staging_out:
@@ -263,7 +262,17 @@ def build(targets, data, config, output):
         original = (stage / "export_presets.cfg").read_text(encoding="utf-8")
         files = []
         prefix = f"curious-eyes-{data['version']}"
-        for target in targets:
+        android_staged = False
+        for target in sorted(targets, key=lambda t: t != "web"):
+            if target != "web" and not android_staged:
+                stage = Path(tmp) / "android-project"
+                assets.stage_export(ROOT, stage, omit, downloadable=True)
+                stamp_stage(stage, data)
+                validate_playable(stage)
+                run([binary, "--headless", "--path", stage, "--editor", "--import", "--quit"], strict=True)
+                run([binary, "--headless", "--path", stage, "--script", "res://tests/validate_live_content.gd"], strict=True)
+                original = (stage / "export_presets.cfg").read_text(encoding="utf-8")
+                android_staged = True
             platform = "Web" if target == "web" else "Android"
             changed, name = prepare_preset(original, data, platform, config["web_preset" if target == "web" else "android_preset"], target == "aab")
             (stage / "export_presets.cfg").write_text(changed, encoding="utf-8")

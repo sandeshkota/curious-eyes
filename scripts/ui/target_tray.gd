@@ -237,4 +237,3 @@ func focus_clue(id: String) -> void:
 func _reveal_focused(id: String) -> void:
 	if id == focused_id and items.has(id) and items[id].visible:
 		tray_scroll.ensure_control_visible(items[id])
-

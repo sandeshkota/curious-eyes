@@ -31,6 +31,8 @@ var reset_confirm_button: Button
 var reset_message: Label
 var _reset_panel: PanelContainer
 var _reset_in_progress: bool = false
+var storage_confirmation: Control
+var storage_rows: VBoxContainer
 var performance_button: Button
 var performance_panel: VBoxContainer
 var performance_report: Label
@@ -79,6 +81,8 @@ func _ready() -> void:
 	_add_toggle(audio, "sound_effects", "Sound effects", "Hear discovery, hint, completion and reward cues.")
 	_add_volume(audio, "sound_effects", "Effects volume")
 
+	if is_instance_valid(LevelManager.content) and LevelManager.content.supported():
+		_add_storage(_group(content, "storage", "Storage & downloads"))
 	var advanced := _group(content, "advanced", "Advanced settings")
 	var touch := _group(advanced, "touch", "Touch & feedback")
 	_add_toggle(touch, "tap_feedback", "Tap feedback", "Show gentle visual feedback when tapping objects.")
@@ -171,7 +175,7 @@ func _set_group_expanded(id: String, expanded: bool) -> void:
 	button.accessibility_name = str(button.get_meta("group_title")) + (" expanded" if expanded else " collapsed")
 
 func _action_blocked() -> bool:
-	return (is_instance_valid(reset_confirmation) and reset_confirmation.visible) or (is_instance_valid(options_scroll) and options_scroll.blocks_action())
+	return (is_instance_valid(storage_confirmation) and storage_confirmation.visible) or (is_instance_valid(reset_confirmation) and reset_confirmation.visible) or (is_instance_valid(options_scroll) and options_scroll.blocks_action())
 
 func _make_touch_friendly(node: Node) -> void:
 	# Allow ScrollContainer to receive the drag from cards and buttons rather
@@ -633,7 +637,65 @@ func _refresh_performance_report() -> void:
 	performance_report.text = "\n".join(lines)
 
 func handle_system_back() -> void:
-	if reset_confirmation.visible:
+	if is_instance_valid(storage_confirmation) and storage_confirmation.visible:
+		storage_confirmation.dismiss()
+	elif reset_confirmation.visible:
 		_cancel_progress_reset()
 	else:
 		_go_back()
+
+func _add_storage(parent: VBoxContainer) -> void:
+	storage_rows = VBoxContainer.new()
+	parent.add_child(storage_rows)
+	storage_confirmation = preload("res://scripts/ui/modal_card.gd").new()
+	add_child(storage_confirmation)
+	storage_confirmation.title_label.text = "Remove downloaded content?"
+	storage_confirmation.action_button.text = "Remove"
+	storage_confirmation.add_content(_label("Downloaded artwork will be removed. Completed levels and rewards stay saved.", 32, true))
+	storage_confirmation.action_button.pressed.connect(func():
+		storage_confirmation.dismiss()
+		var id := str(storage_confirmation.get_meta("world", ""))
+		var ok: bool = LevelManager.content.delete_all() if id.is_empty() else LevelManager.content.delete_world(id)
+		_set_status("Downloaded content removed." if ok else "Couldn't remove downloads. Cancel active downloads first.")
+		_refresh_storage())
+	LevelManager.content.changed.connect(_refresh_storage)
+	_refresh_storage()
+
+func _refresh_storage() -> void:
+	if not is_instance_valid(storage_rows):
+		return
+	for child in storage_rows.get_children():
+		storage_rows.remove_child(child)
+		child.queue_free()
+	var content: Node = LevelManager.content
+	var toggle := _action_button("Online downloads: " + ("On" if content.allowed else "Off"))
+	storage_rows.add_child(toggle)
+	toggle.pressed.connect(func():
+		if not _action_blocked():
+			content.set_allowed(not content.allowed))
+	storage_rows.add_child(_label("%.1f MB used · %d MB limit" % [content.storage_bytes() / 1048576.0, content.CONFIG.storage_limit_mb], 28, true))
+	for category in LevelManager.get_categories(false):
+		if not category.get("remote_content", false):
+			continue
+		var count := 0
+		for entry in category["levels"]:
+			if not str(entry.get("path", "")).is_empty():
+				count += 1
+		if count == 0:
+			continue
+		var button := _action_button("Remove %s (%d)" % [category["name"], count])
+		button.disabled = content.busy()
+		storage_rows.add_child(button)
+		button.pressed.connect(_confirm_storage_removal.bind(str(category["id"])))
+	var all := _action_button("Remove all downloads")
+	all.disabled = content.busy() or content.storage_bytes() <= 0
+	storage_rows.add_child(all)
+	all.pressed.connect(_confirm_storage_removal.bind(""))
+	_make_touch_friendly(storage_rows)
+	UI_STYLE.apply_branch(storage_rows, UI_STYLE.is_dark())
+
+func _confirm_storage_removal(id: String) -> void:
+	if _action_blocked():
+		return
+	storage_confirmation.set_meta("world", id)
+	storage_confirmation.show_card()

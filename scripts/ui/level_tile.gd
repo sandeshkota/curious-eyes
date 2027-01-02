@@ -11,16 +11,18 @@ var available := false
 var locked := false
 var completed := false
 var unfinished := false
+var remote_download := false
 var caption: Label
 var preview: TextureRect
 
 
 func configure(category_id: String, entry: Dictionary, index: int, scheduler: Node = null, unlocked: Variant = null) -> void:
 	level_id = str(entry.get("id", ""))
-	var data := PREVIEW.read(str(entry.get("path", "")), level_id)
+	remote_download = bool(entry.get("remote_content", false)) and str(entry.get("path", "")).is_empty()
+	var data := {} if remote_download else PREVIEW.read(str(entry.get("path", "")), level_id)
 	available = not data.is_empty()
 	level_number = index + 1
-	level_name = str(data.get("name", "Level unavailable"))
+	level_name = str(data.get("name", entry.get("name", "Level unavailable")))
 	locked = not ProgressManager.is_unlocked(category_id, level_id) if unlocked == null else not bool(unlocked)
 	completed = ProgressManager.mode_completed(level_id, SettingsManager.gameplay_mode)
 	unfinished = not data.get("session", {}).is_empty()
@@ -47,6 +49,11 @@ func configure(category_id: String, entry: Dictionary, index: int, scheduler: No
 	preview.offset_top = 6
 	preview.offset_right = -6
 	preview.offset_bottom = -6
+	if remote_download and not str(entry.get("thumbnail", "")).is_empty():
+		var image := Image.new()
+		var raw := Marshalls.base64_to_raw(str(entry["thumbnail"]))
+		if TEXTURES.CONTENT_PATHS.png_ok(raw, 96, 9216) and image.load_png_from_buffer(raw) == OK:
+			preview.texture = ImageTexture.create_from_image(image)
 	var path := str(data.get("background", ""))
 	if not path.is_empty():
 		if scheduler != null:
@@ -69,7 +76,7 @@ func configure(category_id: String, entry: Dictionary, index: int, scheduler: No
 	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	caption.add_theme_font_size_override("font_size", 28)
 	caption.add_theme_color_override("font_color", Color.WHITE)
-	var state := "Unavailable" if not available else ("Locked" if locked else ("Resume" if unfinished else ("Done" if completed else "")))
+	var state := "Download" if remote_download else ("Unavailable" if not available else ("Locked" if locked else ("Update" if entry.get("update_available", false) else ("Resume" if unfinished else ("Done" if completed else "")))))
 	caption.text = "%d" % level_number if state.is_empty() else "%d · %s" % [level_number, state]
 	strip.add_child(caption)
 	caption.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -77,6 +84,6 @@ func configure(category_id: String, entry: Dictionary, index: int, scheduler: No
 	if not state.is_empty():
 		tooltip_text += " — " + state
 	accessibility_name = tooltip_text
-	disabled = not available or locked or level_id.is_empty()
+	disabled = (not available or locked or level_id.is_empty()) and not remote_download
 	if disabled:
 		preview.self_modulate = Color(0.7, 0.7, 0.7, 0.75)

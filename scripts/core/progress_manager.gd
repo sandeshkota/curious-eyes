@@ -287,7 +287,7 @@ func next_adventure() -> Dictionary:
 		var cid := str(category.get("id", ""))
 		for entry in LevelManager.get_levels(cid, true):
 			var id := str(entry.get("id", ""))
-			if not mode_completed(id, mode) and is_unlocked(cid, id):
+			if not mode_completed(id, mode) and is_unlocked(cid, id) and (not entry.get("remote_content", false) or FileAccess.file_exists(str(entry.get("path", "")))):
 				return {"category_id": cid, "level_id": id}
 	return {}
 

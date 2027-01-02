@@ -508,7 +508,7 @@ func _load_background() -> void:
 		push_error("Invalid background path")
 		return
 
-	if not ResourceLoader.exists(background_path):
+	if not TEXTURES.exists(background_path):
 		push_error(
 			"Background not found: " + background_path
 		)
@@ -912,6 +912,10 @@ func _on_next_level_requested() -> void:
 			false
 		)
 
+		return
+
+	if next_level.get("remote_content", false) and str(next_level.get("path", "")).is_empty():
+		_open_worlds()
 		return
 
 	var next_level_id: String = \

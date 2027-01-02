@@ -208,7 +208,7 @@ func _configure_sprite(data: Dictionary) -> void:
 	var sprite_data: Dictionary = data["sprite"]
 	var texture_path := str(sprite_data.get("path", ""))
 
-	if not ResourceLoader.exists(texture_path):
+	if not TEXTURES.exists(texture_path):
 		push_error("Sprite not found: " + texture_path)
 		return
 

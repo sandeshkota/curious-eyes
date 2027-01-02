@@ -691,7 +691,12 @@ class Project:
             daily_enabled = request.get("daily_challenge_enabled", category.get("daily_challenge_enabled", True))
             if not isinstance(daily_enabled, bool):
                 raise Problem("Daily challenge eligibility must be boolean.")
+            distribution = request.get("distribution", category.get("distribution", "bundled"))
+            if distribution not in ("bundled", "downloadable"):
+                raise Problem("Invalid world distribution.")
             category.update(name=name.strip(), description=description.strip(), enabled=enabled)
+            if "distribution" in request:
+                category["distribution"] = distribution
             if "daily_challenge_enabled" in request:
                 category["daily_challenge_enabled"] = daily_enabled
             self.apply_world_code(data, category, request)
@@ -772,6 +777,10 @@ class Project:
             if not isinstance(daily_enabled, bool):
                 raise Problem("Daily challenge eligibility must be boolean.")
             category = {"id": category_id, "name": name.strip(), "description": description.strip(), "enabled": enabled, "levels": []}
+            if "distribution" in request:
+                if request["distribution"] not in ("bundled", "downloadable"):
+                    raise Problem("Invalid world distribution.")
+                category["distribution"] = request["distribution"]
             if "daily_challenge_enabled" in request:
                 category["daily_challenge_enabled"] = daily_enabled
             self.apply_world_code(data, category, request)
@@ -1129,6 +1138,17 @@ class Handler(BaseHTTPRequestHandler):
                     self.respond(p.save(body))
                 elif url.path == "/api/register":
                     self.respond(p.register(body))
+                elif url.path == "/api/publish-content":
+                    with p.lock:
+                        p.checked_registry(body)
+                        import sys
+                        if str(EDITOR.parent) not in sys.path:
+                            sys.path.insert(0, str(EDITOR.parent))
+                        from content_publish import publish
+                        try:
+                            self.respond(publish(p.root, p.root / "build/content-publish", validator=p.verify_level))
+                        except ImportError as e:
+                            raise Problem("Pillow is required. Start with the Prepare and Start Editor launcher or install tools/performance/requirements.txt.") from e
                 elif url.path == "/api/create-category":
                     self.respond(p.create_category(body))
                 elif url.path == "/api/update-category":

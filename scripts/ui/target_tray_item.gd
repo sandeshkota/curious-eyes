@@ -102,7 +102,7 @@ func configure(data: Dictionary) -> void:
 	object_icon.texture = null
 
 	if not texture_path.is_empty():
-		if ResourceLoader.exists(texture_path):
+		if TEXTURES.exists(texture_path):
 			object_icon.texture = TEXTURES.full(texture_path)
 		else:
 			push_warning("Tray sprite not found: " + texture_path)

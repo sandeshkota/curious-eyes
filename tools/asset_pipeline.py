@@ -350,7 +350,7 @@ def prune_candidates(root):
     return sorted(unused)
 
 
-def stage_export(root, destination, omit=()):
+def stage_export(root, destination, omit=(), downloadable=False):
     omitted = set(omit) | {name + ".import" for name in omit}
     def ignore(directory, names):
         d = Path(directory)
@@ -359,6 +359,9 @@ def stage_export(root, destination, omit=()):
                 or n == ".env" or n.startswith(".env.")
                 or rel(root, d/n) in omitted]
     shutil.copytree(root, destination, ignore=ignore)
+    if downloadable:
+        from content_publish import strip_downloadable
+        print("Removed remote-only artwork:", strip_downloadable(destination))
     config = destination / "export_presets.cfg"
     patched, _ = patch_presets(config.read_text(encoding="utf-8"))
     config.write_text(patched, encoding="utf-8")
@@ -398,7 +401,15 @@ def export_staged(root, preset, output, prune, debug, pack):
         print("  omit", name)
     with tempfile.TemporaryDirectory(prefix="curious-eyes-export-") as tmp:
         stage = Path(tmp) / "project"
-        stage_export(root, stage, omit)
+        source_presets = (root / "export_presets.cfg").read_text(encoding="utf-8")
+        android = any(re.search(r'(?m)^name="' + re.escape(preset) + r'"$', section) and 'platform="Android"' in section
+                      for section in re.split(r'(?m)^\[preset\.\d+\]$', source_presets)[1:])
+        stage_export(root, stage, omit, downloadable=android)
+        if android:
+            config = stage / "export_presets.cfg"
+            from release import select_preset, replace_section, set_field
+            key, _ = select_preset(config.read_text(), "Android", preset)
+            config.write_text(replace_section(config.read_text(), key + ".options", lambda s: set_field(s,"permissions/internet","true")))
         # Isolate any autoload reads/writes performed by Godot during check.
         # --script tests skip normal saves; editor import does not run the game.
         # Existing user signing env vars and Godot SDK settings are inherited;
